@@ -346,6 +346,8 @@ input:focus, select:focus { border-color: var(--accent); }
   backdrop-filter: blur(4px);
   padding: 20px;
 }
+/* l'attributo hidden deve avere la precedenza su .modal (display:grid) */
+.modal[hidden] { display: none; }
 .modal-card {
   width: 100%; max-width: 520px;
   max-height: 90vh; overflow-y: auto;
