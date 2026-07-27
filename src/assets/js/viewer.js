@@ -34,20 +34,43 @@
       </a>`;
   }
 
+  // Raggruppa mantenendo l'ordine di sort_order; le voci senza categoria vanno in coda.
+  function grouped(list) {
+    const groups = new Map();
+    for (const s of list) {
+      const key = (s.category || '').trim();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(s);
+    }
+    // categorie con nome prima (ordine di apparizione), "" per ultimo
+    const named = [...groups.keys()].filter((k) => k !== '');
+    const html = [];
+    for (const key of named) {
+      html.push(`<div class="group-title">${esc(key)}</div>`);
+      html.push(`<div class="cards">${groups.get(key).map(card).join('')}</div>`);
+    }
+    if (groups.has('')) {
+      if (named.length) html.push(`<div class="group-title muted-title">Altri</div>`);
+      html.push(`<div class="cards">${groups.get('').map(card).join('')}</div>`);
+    }
+    return html.join('');
+  }
+
   function render() {
     const q = els.search.value.trim().toLowerCase();
     const match = (s) =>
       !q ||
       (s.name && s.name.toLowerCase().includes(q)) ||
       (s.description && s.description.toLowerCase().includes(q)) ||
+      (s.category && s.category.toLowerCase().includes(q)) ||
       (s.ip && s.ip.toLowerCase().includes(q)) ||
       (s.url && s.url.toLowerCase().includes(q));
 
     const internal = all.filter((s) => s.location === 'internal' && match(s));
     const external = all.filter((s) => s.location === 'external' && match(s));
 
-    els.internal.innerHTML = internal.map(card).join('');
-    els.external.innerHTML = external.map(card).join('');
+    els.internal.innerHTML = grouped(internal);
+    els.external.innerHTML = grouped(external);
     els.countInt.textContent = internal.length;
     els.countExt.textContent = external.length;
     els.emptyInt.hidden = internal.length > 0;

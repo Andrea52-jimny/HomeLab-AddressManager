@@ -26,7 +26,13 @@ Apri **http://SERVER:8052**
 | IP + Porta | per risorse interne (schema http/https selezionabile) |
 | URL | alternativa a IP/porta, per risorse esterne |
 | Posizione | toggle manuale Interno / Esterno |
+| Categoria | opzionale, raggruppa i servizi nella vista (es. Media, Rete, Storage) |
 | Icona | emoji opzionale |
+
+Nella vista i servizi sono raggruppati per **categoria** dentro ciascuna colonna;
+le voci senza categoria finiscono in fondo sotto "Altri".
+Dal pannello admin puoi **trascinare le righe** per riordinare i servizi: l'ordine
+viene salvato (`sort_order`) ed è condiviso con la vista.
 
 Il link viene costruito così: se c'è un **URL** usa quello, altrimenti `schema://IP:porta`.
 

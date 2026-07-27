@@ -34,7 +34,7 @@ function build_link(array $s): string
 
 if ($method === 'GET') {
     $rows = db()->query(
-        'SELECT id, name, description, ip, port, url, scheme, icon, location
+        'SELECT id, name, description, ip, port, url, scheme, icon, category, location
          FROM services
          ORDER BY sort_order ASC, name ASC'
     )->fetchAll();
@@ -64,6 +64,19 @@ if ($method === 'POST') {
         json_out(['ok' => true]);
     }
 
+    if ($action === 'reorder') {
+        $ids = $body['ids'] ?? [];
+        if (!is_array($ids)) {
+            json_out(['error' => 'Lista ID non valida'], 422);
+        }
+        $stmt = db()->prepare('UPDATE services SET sort_order = ? WHERE id = ?');
+        $pos = 0;
+        foreach ($ids as $id) {
+            $stmt->execute([$pos++, (int)$id]);
+        }
+        json_out(['ok' => true]);
+    }
+
     if ($action === 'create' || $action === 'update') {
         $name        = trim((string)($body['name'] ?? ''));
         $description = trim((string)($body['description'] ?? ''));
@@ -72,6 +85,7 @@ if ($method === 'POST') {
         $url         = trim((string)($body['url'] ?? ''));
         $scheme      = ($body['scheme'] ?? 'http') === 'https' ? 'https' : 'http';
         $icon        = trim((string)($body['icon'] ?? ''));
+        $category    = trim((string)($body['category'] ?? ''));
         $location    = ($body['location'] ?? 'internal') === 'external' ? 'external' : 'internal';
 
         if ($name === '') {
@@ -87,15 +101,16 @@ if ($method === 'POST') {
             json_out(['error' => 'Porta non valida'], 422);
         }
         $icon = mb_substr($icon, 0, 4);
+        $category = mb_substr($category, 0, 80);
 
         if ($action === 'create') {
             $stmt = db()->prepare(
-                'INSERT INTO services (name, description, ip, port, url, scheme, icon, location)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO services (name, description, ip, port, url, scheme, icon, category, location)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $stmt->execute([
                 $name, $description, $ip ?: null, $port, $url ?: null,
-                $scheme, $icon ?: null, $location,
+                $scheme, $icon ?: null, $category ?: null, $location,
             ]);
             json_out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
         } else {
@@ -105,12 +120,12 @@ if ($method === 'POST') {
             }
             $stmt = db()->prepare(
                 'UPDATE services
-                 SET name=?, description=?, ip=?, port=?, url=?, scheme=?, icon=?, location=?
+                 SET name=?, description=?, ip=?, port=?, url=?, scheme=?, icon=?, category=?, location=?
                  WHERE id=?'
             );
             $stmt->execute([
                 $name, $description, $ip ?: null, $port, $url ?: null,
-                $scheme, $icon ?: null, $location, $id,
+                $scheme, $icon ?: null, $category ?: null, $location, $id,
             ]);
             json_out(['ok' => true]);
         }

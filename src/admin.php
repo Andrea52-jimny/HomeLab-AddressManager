@@ -35,14 +35,16 @@ $CSRF = csrf_token();
 </header>
 
 <main class="admin-wrap">
+    <p class="drag-hint">⠿ Trascina le righe per riordinare i servizi. L'ordine è condiviso con la vista.</p>
     <table class="admin-table">
         <thead>
             <tr>
                 <th></th>
+                <th></th>
                 <th>Nome</th>
                 <th>Destinazione</th>
+                <th>Categoria</th>
                 <th>Posizione</th>
-                <th>Descrizione</th>
                 <th></th>
             </tr>
         </thead>
@@ -68,6 +70,12 @@ $CSRF = csrf_token();
         <label>Descrizione
             <input type="text" name="description" maxlength="500"
                    placeholder="Cosa apre questo link">
+        </label>
+
+        <label>Categoria
+            <input type="text" name="category" maxlength="80" list="cat-list"
+                   placeholder="Es. Media, Rete, Storage…">
+            <datalist id="cat-list"></datalist>
         </label>
 
         <div class="loc-toggle">

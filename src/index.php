@@ -36,13 +36,13 @@ if (!is_setup_done()) {
 <main class="board">
     <section class="column" data-loc="internal">
         <h2 class="col-title"><span class="dot dot-int"></span> Interni <span id="count-int" class="count">0</span></h2>
-        <div id="col-internal" class="cards"></div>
+        <div id="col-internal" class="col-cards"></div>
         <p class="empty" id="empty-internal" hidden>Nessun servizio interno.</p>
     </section>
 
     <section class="column" data-loc="external">
         <h2 class="col-title"><span class="dot dot-ext"></span> Esterni <span id="count-ext" class="count">0</span></h2>
-        <div id="col-external" class="cards"></div>
+        <div id="col-external" class="col-cards"></div>
         <p class="empty" id="empty-external" hidden>Nessun servizio esterno.</p>
     </section>
 </main>

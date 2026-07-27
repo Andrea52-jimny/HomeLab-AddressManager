@@ -27,6 +27,14 @@
     const data = await res.json();
     all = data.services || [];
     render();
+    refreshCategories();
+  }
+
+  // Popola il datalist con le categorie esistenti
+  function refreshCategories() {
+    const cats = [...new Set(all.map((s) => (s.category || '').trim()).filter(Boolean))].sort();
+    document.getElementById('cat-list').innerHTML =
+      cats.map((c) => `<option value="${esc(c)}">`).join('');
   }
 
   function dest(s) {
@@ -39,17 +47,20 @@
     const q = $('filter').value.trim().toLowerCase();
     const list = all.filter(
       (s) => !q || (s.name && s.name.toLowerCase().includes(q)) ||
-             (s.description && s.description.toLowerCase().includes(q))
+             (s.description && s.description.toLowerCase().includes(q)) ||
+             (s.category && s.category.toLowerCase().includes(q))
     );
+    const dragEnabled = !q; // riordino solo senza filtro attivo
     rows.innerHTML = list
       .map(
         (s) => `
-      <tr>
+      <tr data-id="${s.id}" draggable="${dragEnabled}">
+        <td class="c-drag" title="${dragEnabled ? 'Trascina per riordinare' : 'Azzera il filtro per riordinare'}">⠿</td>
         <td class="c-ico">${s.icon ? esc(s.icon) : (s.location === 'external' ? '🌐' : '🖥️')}</td>
         <td class="c-name">${esc(s.name)}</td>
         <td class="c-dest"><a href="${esc(s.link)}" target="_blank" rel="noopener">${dest(s)}</a></td>
+        <td class="c-cat">${s.category ? `<span class="chip">${esc(s.category)}</span>` : ''}</td>
         <td><span class="badge ${s.location}">${s.location === 'external' ? 'Esterno' : 'Interno'}</span></td>
-        <td class="c-desc">${esc(s.description || '')}</td>
         <td class="c-act">
           <button class="mini" data-edit="${s.id}">Modifica</button>
           <button class="mini danger" data-del="${s.id}">Elimina</button>
@@ -59,6 +70,38 @@
       .join('');
     $('empty').hidden = list.length > 0;
   }
+
+  // ---- Drag & drop reorder ----
+  let dragId = null;
+  rows.addEventListener('dragstart', (e) => {
+    const tr = e.target.closest('tr');
+    if (!tr) return;
+    dragId = tr.dataset.id;
+    tr.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  rows.addEventListener('dragend', (e) => {
+    const tr = e.target.closest('tr');
+    if (tr) tr.classList.remove('dragging');
+  });
+  rows.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    const after = [...rows.querySelectorAll('tr:not(.dragging)')].find((tr) => {
+      const r = tr.getBoundingClientRect();
+      return e.clientY < r.top + r.height / 2;
+    });
+    const dragging = rows.querySelector('.dragging');
+    if (!dragging) return;
+    if (after) rows.insertBefore(dragging, after);
+    else rows.appendChild(dragging);
+  });
+  rows.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dragId = null;
+    const ids = [...rows.querySelectorAll('tr')].map((tr) => tr.dataset.id);
+    await api({ action: 'reorder', ids });
+    await load();
+  });
 
   function openModal(svc) {
     formError.hidden = true;
