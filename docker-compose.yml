@@ -1,0 +1,38 @@
+services:
+  web:
+    build: ./docker
+    container_name: homelab_web
+    restart: unless-stopped
+    ports:
+      - "8052:80"
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-homelab}
+      DB_USER: ${DB_USER:-homelab}
+      DB_PASS: ${DB_PASS:-changeme}
+    volumes:
+      - ./src:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mariadb:11
+    container_name: homelab_db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASS:-rootchangeme}
+      MARIADB_DATABASE: ${DB_NAME:-homelab}
+      MARIADB_USER: ${DB_USER:-homelab}
+      MARIADB_PASSWORD: ${DB_PASS:-changeme}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db_data:
