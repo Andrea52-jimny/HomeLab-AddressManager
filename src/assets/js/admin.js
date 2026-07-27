@@ -119,9 +119,13 @@
       form.querySelector(`input[name="location"][value="${svc.location}"]`).checked = true;
     }
     modal.hidden = false;
+    modal.style.display = 'grid';
     form.name.focus();
   }
-  function closeModal() { modal.hidden = true; }
+  function closeModal() {
+    modal.hidden = true;
+    modal.style.display = 'none';
+  }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

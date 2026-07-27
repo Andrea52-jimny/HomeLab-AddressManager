@@ -14,7 +14,7 @@ if (!is_setup_done()) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeLab · Servizi</title>
-<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/style.css?v=<?= ASSET_VER ?>">
 </head>
 <body>
 <header class="topbar">
@@ -49,6 +49,6 @@ if (!is_setup_done()) {
 
 <div id="no-results" class="no-results" hidden>Nessun risultato per la ricerca.</div>
 
-<script src="assets/js/viewer.js"></script>
+<script src="assets/js/viewer.js?v=<?= ASSET_VER ?>"></script>
 </body>
 </html>

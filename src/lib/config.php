@@ -6,6 +6,9 @@ declare(strict_types=1);
  * Incluso da ogni pagina/endpoint.
  */
 
+// Versione asset: incrementa per forzare i browser a ricaricare css/js.
+define('ASSET_VER', '3');
+
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'httponly' => true,
