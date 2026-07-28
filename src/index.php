@@ -14,11 +14,15 @@ if (!is_setup_done()) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HomeLab · Servizi</title>
+<link rel="icon" href="assets/img/favicon.ico?v=<?= ASSET_VER ?>" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png?v=<?= ASSET_VER ?>">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon-16.png?v=<?= ASSET_VER ?>">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=<?= ASSET_VER ?>">
 <link rel="stylesheet" href="assets/css/style.css?v=<?= ASSET_VER ?>">
 </head>
 <body>
 <header class="topbar">
-    <div class="brand"><span class="brand-ico">🏠</span> HomeLab</div>
+    <div class="brand"><img class="brand-logo" src="assets/img/logo.png?v=<?= ASSET_VER ?>" alt="Address Manager"> HomeLab</div>
     <div class="search-wrap">
         <input id="search" type="search" placeholder="Cerca un servizio…" autofocus>
         <kbd>/</kbd>

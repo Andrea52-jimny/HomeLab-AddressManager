@@ -65,6 +65,30 @@ if ($method === 'POST') {
     }
 
     if ($action === 'reorder') {
+        // Modalità ricca: items = [{id, category, location}, ...]
+        // Aggiorna ordine + categoria + tipo (per il drag tra gruppi).
+        $items = $body['items'] ?? null;
+        if (is_array($items) && $items) {
+            $stmt = db()->prepare(
+                'UPDATE services SET sort_order = ?, category = ?, location = ? WHERE id = ?'
+            );
+            $pos = 0;
+            db()->beginTransaction();
+            foreach ($items as $it) {
+                $id = (int)($it['id'] ?? 0);
+                if ($id <= 0) {
+                    continue;
+                }
+                $cat = trim((string)($it['category'] ?? ''));
+                $cat = $cat === '' ? null : mb_substr($cat, 0, 80);
+                $loc = ($it['location'] ?? 'internal') === 'external' ? 'external' : 'internal';
+                $stmt->execute([$pos++, $cat, $loc, $id]);
+            }
+            db()->commit();
+            json_out(['ok' => true]);
+        }
+
+        // Modalità semplice (retrocompatibile): solo ordine.
         $ids = $body['ids'] ?? [];
         if (!is_array($ids)) {
             json_out(['error' => 'Lista ID non valida'], 422);

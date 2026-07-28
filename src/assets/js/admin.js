@@ -6,8 +6,10 @@
   const $ = (id) => document.getElementById(id);
   const modal = $('modal');
   const form = $('svc-form');
-  const rows = $('rows');
+  const board = $('board');
   const formError = $('form-error');
+
+  const LOCS = [['internal', '🖥️ Interni'], ['external', '🌐 Esterni']];
 
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) =>
@@ -43,63 +45,121 @@
     return '—';
   }
 
-  function render() {
-    const q = $('filter').value.trim().toLowerCase();
-    const list = all.filter(
-      (s) => !q || (s.name && s.name.toLowerCase().includes(q)) ||
-             (s.description && s.description.toLowerCase().includes(q)) ||
-             (s.category && s.category.toLowerCase().includes(q))
-    );
-    const dragEnabled = !q; // riordino solo senza filtro attivo
-    rows.innerHTML = list
-      .map(
-        (s) => `
-      <tr data-id="${s.id}" draggable="${dragEnabled}">
-        <td class="c-drag" title="${dragEnabled ? 'Trascina per riordinare' : 'Azzera il filtro per riordinare'}">⠿</td>
-        <td class="c-ico">${s.icon ? esc(s.icon) : (s.location === 'external' ? '🌐' : '🖥️')}</td>
-        <td class="c-name">${esc(s.name)}</td>
-        <td class="c-dest"><a href="${esc(s.link)}" target="_blank" rel="noopener">${dest(s)}</a></td>
-        <td class="c-cat">${s.category ? `<span class="chip">${esc(s.category)}</span>` : ''}</td>
-        <td><span class="badge ${s.location}">${s.location === 'external' ? 'Esterno' : 'Interno'}</span></td>
-        <td class="c-act">
+  function itemCard(s, dragEnabled) {
+    const icon = s.icon ? esc(s.icon) : (s.location === 'external' ? '🌐' : '🖥️');
+    return `
+      <div class="adm-item" data-id="${s.id}" draggable="${dragEnabled}" title="${esc(dest(s))}">
+        <span class="adm-grip">⠿</span>
+        <span class="adm-ico">${icon}</span>
+        <span class="adm-info">
+          <span class="adm-name">${esc(s.name)}</span>
+          <a class="adm-dest" href="${esc(s.link)}" target="_blank" rel="noopener">${dest(s)}</a>
+        </span>
+        <span class="adm-acts">
           <button class="mini" data-edit="${s.id}">Modifica</button>
           <button class="mini danger" data-del="${s.id}">Elimina</button>
-        </td>
-      </tr>`
-      )
-      .join('');
-    $('empty').hidden = list.length > 0;
+        </span>
+      </div>`;
   }
 
-  // ---- Drag & drop reorder ----
-  let dragId = null;
-  rows.addEventListener('dragstart', (e) => {
-    const tr = e.target.closest('tr');
-    if (!tr) return;
-    dragId = tr.dataset.id;
-    tr.classList.add('dragging');
+  function catGrid(loc, catKey, catLabel, muted, items, dragEnabled) {
+    const cards = items.map((s) => itemCard(s, dragEnabled)).join('');
+    return `
+      <div class="adm-cat">
+        <div class="adm-cat-head ${muted ? 'muted' : ''}">${esc(catLabel)}<span class="adm-cat-n">${items.length}</span></div>
+        <div class="adm-grid" data-loc="${loc}" data-cat="${esc(catKey)}">
+          ${cards || '<div class="adm-drop">Trascina qui</div>'}
+        </div>
+      </div>`;
+  }
+
+  function render() {
+    const q = $('filter').value.trim().toLowerCase();
+    const dragEnabled = !q; // riordino/spostamento solo senza filtro attivo
+    const match = (s) =>
+      !q || (s.name && s.name.toLowerCase().includes(q)) ||
+      (s.description && s.description.toLowerCase().includes(q)) ||
+      (s.category && s.category.toLowerCase().includes(q));
+
+    // Elenco categorie presenti (unione globale) per creare griglie simmetriche
+    const cats = [...new Set(all.map((s) => (s.category || '').trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b));
+
+    let html = '';
+    let total = 0;
+    for (const [loc, locLabel] of LOCS) {
+      let sections = '';
+      for (const cat of cats) {
+        const items = all.filter((s) => s.location === loc && (s.category || '').trim() === cat && match(s));
+        if (q && items.length === 0) continue; // in ricerca nascondi griglie vuote
+        sections += catGrid(loc, cat, cat, false, items, dragEnabled);
+      }
+      // Bucket "senza categoria"
+      const none = all.filter((s) => s.location === loc && !(s.category || '').trim() && match(s));
+      if (!(q && none.length === 0)) {
+        sections += catGrid(loc, '', 'Senza categoria', true, none, dragEnabled);
+      }
+      total += all.filter((s) => s.location === loc && match(s)).length;
+      html += `
+        <section class="adm-loc">
+          <h2 class="adm-loc-head"><span class="dot dot-${loc === 'external' ? 'ext' : 'int'}"></span> ${locLabel}</h2>
+          ${sections}
+        </section>`;
+    }
+    board.innerHTML = html;
+    $('empty').hidden = all.length > 0;
+  }
+
+  // ---- Drag & drop tra griglie (sposta + cambia categoria/tipo) ----
+  // Trova l'elemento davanti al quale inserire, dato il puntatore.
+  function itemAfter(grid, x, y) {
+    const items = [...grid.querySelectorAll('.adm-item:not(.dragging)')];
+    for (const it of items) {
+      const r = it.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      if (y < cy - r.height / 2) return it;                 // riga superiore
+      if (Math.abs(y - cy) <= r.height / 2 && x < cx) return it; // stessa riga, a sinistra
+    }
+    return null;
+  }
+
+  board.addEventListener('dragstart', (e) => {
+    const it = e.target.closest('.adm-item');
+    if (!it || it.getAttribute('draggable') !== 'true') return;
+    it.classList.add('dragging');
     e.dataTransfer.effectAllowed = 'move';
   });
-  rows.addEventListener('dragend', (e) => {
-    const tr = e.target.closest('tr');
-    if (tr) tr.classList.remove('dragging');
+  board.addEventListener('dragend', (e) => {
+    const it = e.target.closest('.adm-item');
+    if (it) it.classList.remove('dragging');
+    board.querySelectorAll('.adm-grid.over').forEach((g) => g.classList.remove('over'));
   });
-  rows.addEventListener('dragover', (e) => {
+  board.addEventListener('dragover', (e) => {
+    const grid = e.target.closest('.adm-grid');
+    const dragging = board.querySelector('.dragging');
+    if (!grid || !dragging) return;
     e.preventDefault();
-    const after = [...rows.querySelectorAll('tr:not(.dragging)')].find((tr) => {
-      const r = tr.getBoundingClientRect();
-      return e.clientY < r.top + r.height / 2;
-    });
-    const dragging = rows.querySelector('.dragging');
-    if (!dragging) return;
-    if (after) rows.insertBefore(dragging, after);
-    else rows.appendChild(dragging);
+    board.querySelectorAll('.adm-grid.over').forEach((g) => g.classList.remove('over'));
+    grid.classList.add('over');
+    const ph = grid.querySelector('.adm-drop');
+    if (ph) ph.remove();
+    const after = itemAfter(grid, e.clientX, e.clientY);
+    if (after) grid.insertBefore(dragging, after);
+    else grid.appendChild(dragging);
   });
-  rows.addEventListener('drop', async (e) => {
+  board.addEventListener('drop', async (e) => {
     e.preventDefault();
-    dragId = null;
-    const ids = [...rows.querySelectorAll('tr')].map((tr) => tr.dataset.id);
-    await api({ action: 'reorder', ids });
+    board.querySelectorAll('.adm-grid.over').forEach((g) => g.classList.remove('over'));
+    const items = [];
+    for (const g of board.querySelectorAll('.adm-grid')) {
+      const loc = g.dataset.loc;
+      const cat = g.dataset.cat || '';
+      for (const el of g.querySelectorAll('.adm-item')) {
+        items.push({ id: el.dataset.id, category: cat, location: loc });
+      }
+    }
+    await api({ action: 'reorder', items });
     await load();
   });
 
@@ -143,7 +203,7 @@
     load();
   });
 
-  rows.addEventListener('click', async (e) => {
+  board.addEventListener('click', async (e) => {
     const edit = e.target.closest('[data-edit]');
     const del = e.target.closest('[data-del]');
     if (edit) {

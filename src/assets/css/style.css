@@ -55,6 +55,7 @@ a { color: inherit; text-decoration: none; }
   white-space: nowrap;
 }
 .brand-ico { font-size: 20px; }
+.brand-logo { width: 28px; height: 28px; display: block; object-fit: contain; }
 
 .search-wrap {
   position: relative;
@@ -155,7 +156,12 @@ a { color: inherit; text-decoration: none; }
 }
 
 .col-cards { display: grid; gap: 6px; }
-.cards { display: grid; gap: 12px; }
+/* Griglia compatta a mattonelle */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
 .group-title {
   font-size: 12px;
   font-weight: 700;
@@ -166,45 +172,45 @@ a { color: inherit; text-decoration: none; }
 }
 .group-title:first-child { margin-top: 2px; }
 .group-title.muted-title { color: var(--faint); }
-.card {
+.tile {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: 13px;
+  text-align: center;
+  gap: 7px;
+  padding: 12px 8px 10px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--panel-brd);
   transition: transform 0.12s, border-color 0.15s, background 0.15s;
+  min-width: 0;
 }
-.card:hover {
+.tile:hover {
   transform: translateY(-2px);
   border-color: var(--accent);
   background: rgba(110, 168, 254, 0.08);
 }
-.card-ico {
-  font-size: 24px;
-  width: 44px; height: 44px;
+.tile-ico {
+  font-size: 22px;
+  width: 40px; height: 40px;
   display: grid; place-items: center;
-  border-radius: 11px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.05);
-  flex-shrink: 0;
 }
-.card-body { min-width: 0; flex: 1; }
-.card-name { font-weight: 640; font-size: 15px; }
-.card-desc {
-  color: var(--muted);
+.tile-name {
+  font-weight: 620;
   font-size: 13px;
-  margin-top: 2px;
+  line-height: 1.25;
+  width: 100%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.card-host {
+.tile-host {
   color: var(--faint);
-  font-size: 12px;
-  margin-top: 3px;
+  font-size: 11px;
+  width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-.card-go { color: var(--faint); font-size: 18px; transition: color 0.15s; }
-.card:hover .card-go { color: var(--accent); }
 
 .empty { color: var(--faint); text-align: center; padding: 24px; font-size: 14px; }
 .no-results {
@@ -226,13 +232,10 @@ a { color: inherit; text-decoration: none; }
   text-align: center;
 }
 .auth-logo {
-  font-size: 34px;
-  width: 66px; height: 66px;
-  margin: 0 auto 14px;
-  display: grid; place-items: center;
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgba(110, 168, 254, 0.25), rgba(139, 123, 255, 0.25));
-  border: 1px solid var(--panel-brd);
+  width: 88px; height: 88px;
+  margin: 0 auto 16px;
+  display: block;
+  object-fit: contain;
 }
 .auth-card h1 { margin: 0 0 6px; font-size: 24px; }
 .auth-sub { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
@@ -274,8 +277,79 @@ input[type="number"], input[type="search"], select {
 input:focus, select:focus { border-color: var(--accent); }
 
 /* ---------- Admin table ---------- */
-.admin-wrap { max-width: 1100px; margin: 0 auto; padding: 26px 22px 60px; }
-.drag-hint { color: var(--faint); font-size: 13px; margin: 0 4px 14px; }
+.admin-wrap { max-width: 1180px; margin: 0 auto; padding: 26px 22px 60px; }
+.drag-hint { color: var(--faint); font-size: 13px; margin: 0 4px 18px; }
+
+/* ---------- Admin board (griglie per tipo/categoria) ---------- */
+.adm-board { display: grid; gap: 26px; }
+.adm-loc {
+  background: var(--panel);
+  border: 1px solid var(--panel-brd);
+  border-radius: var(--radius);
+  padding: 16px 18px 20px;
+}
+.adm-loc-head {
+  display: flex; align-items: center; gap: 10px;
+  margin: 2px 2px 14px;
+  font-size: 14px; text-transform: uppercase; letter-spacing: 1.1px;
+  color: var(--muted);
+}
+.adm-cat { margin-top: 14px; }
+.adm-cat:first-of-type { margin-top: 0; }
+.adm-cat-head {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+  color: var(--accent); margin: 0 2px 8px;
+}
+.adm-cat-head.muted { color: var(--faint); }
+.adm-cat-n {
+  font-size: 11px; font-weight: 600; color: var(--faint);
+  background: rgba(255, 255, 255, 0.05); border-radius: 20px; padding: 1px 8px;
+}
+.adm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  padding: 8px;
+  border: 1px dashed transparent;
+  border-radius: 12px;
+  min-height: 56px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.adm-grid.over { border-color: var(--accent); background: rgba(110, 168, 254, 0.06); }
+.adm-drop {
+  grid-column: 1 / -1;
+  display: grid; place-items: center;
+  color: var(--faint); font-size: 12px;
+  border: 1px dashed var(--panel-brd); border-radius: 10px;
+  padding: 12px; min-height: 40px;
+}
+.adm-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--panel-brd);
+  cursor: grab; min-width: 0;
+  transition: border-color 0.15s, background 0.15s;
+}
+.adm-item:hover { border-color: var(--accent); background: rgba(110, 168, 254, 0.06); }
+.adm-item.dragging { opacity: 0.5; cursor: grabbing; }
+.adm-item:active { cursor: grabbing; }
+.adm-grip { color: var(--faint); font-size: 15px; user-select: none; flex-shrink: 0; }
+.adm-ico {
+  font-size: 18px; width: 34px; height: 34px; flex-shrink: 0;
+  display: grid; place-items: center; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.adm-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.adm-name { font-weight: 620; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-dest {
+  color: var(--accent); font-family: ui-monospace, monospace; font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.adm-acts { display: flex; gap: 4px; flex-shrink: 0; }
+.adm-acts .mini { margin-left: 0; padding: 5px 9px; font-size: 12px; }
 .c-drag {
   width: 30px; text-align: center; cursor: grab;
   color: var(--faint); font-size: 16px; user-select: none;
@@ -418,4 +492,6 @@ input:focus, select:focus { border-color: var(--accent); }
   .search-wrap { max-width: none; }
   .brand span:not(.brand-ico) { display: none; }
   .c-desc { display: none; }
+  .adm-grid { grid-template-columns: 1fr; }
+  .cards { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }

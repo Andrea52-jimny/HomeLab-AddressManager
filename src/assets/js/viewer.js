@@ -22,15 +22,12 @@
     const host = s.url
       ? esc(s.link.replace(/^https?:\/\//, ''))
       : esc([s.ip, s.port].filter(Boolean).join(':'));
+    const tip = esc([s.name, s.description, host].filter(Boolean).join(' · '));
     return `
-      <a class="card" href="${esc(s.link)}" target="_blank" rel="noopener">
-        <div class="card-ico">${icon}</div>
-        <div class="card-body">
-          <div class="card-name">${esc(s.name)}</div>
-          ${s.description ? `<div class="card-desc">${esc(s.description)}</div>` : ''}
-          <div class="card-host">${host}</div>
-        </div>
-        <div class="card-go">↗</div>
+      <a class="tile" href="${esc(s.link)}" target="_blank" rel="noopener" title="${tip}">
+        <div class="tile-ico">${icon}</div>
+        <div class="tile-name">${esc(s.name)}</div>
+        <div class="tile-host">${host}</div>
       </a>`;
   }
 

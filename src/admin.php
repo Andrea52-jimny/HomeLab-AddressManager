@@ -19,11 +19,15 @@ $CSRF = csrf_token();
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf" content="<?= h($CSRF) ?>">
 <title>Admin · HomeLab</title>
+<link rel="icon" href="assets/img/favicon.ico?v=<?= ASSET_VER ?>" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png?v=<?= ASSET_VER ?>">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon-16.png?v=<?= ASSET_VER ?>">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png?v=<?= ASSET_VER ?>">
 <link rel="stylesheet" href="assets/css/style.css?v=<?= ASSET_VER ?>">
 </head>
 <body>
 <header class="topbar">
-    <div class="brand"><span class="brand-ico">⚙</span> Admin · HomeLab</div>
+    <div class="brand"><img class="brand-logo" src="assets/img/logo.png?v=<?= ASSET_VER ?>" alt="Address Manager"> Admin · HomeLab</div>
     <div class="search-wrap">
         <input id="filter" type="search" placeholder="Filtra servizi…">
     </div>
@@ -35,21 +39,8 @@ $CSRF = csrf_token();
 </header>
 
 <main class="admin-wrap">
-    <p class="drag-hint">⠿ Trascina le righe per riordinare i servizi. L'ordine è condiviso con la vista.</p>
-    <table class="admin-table">
-        <thead>
-            <tr>
-                <th></th>
-                <th></th>
-                <th>Nome</th>
-                <th>Destinazione</th>
-                <th>Categoria</th>
-                <th>Posizione</th>
-                <th></th>
-            </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-    </table>
+    <p class="drag-hint">⠿ Trascina le mattonelle tra le griglie: sposti l'oggetto e ne cambi categoria e tipo (interno/esterno). L'ordine è condiviso con la vista.</p>
+    <div id="board" class="adm-board"></div>
     <p class="empty" id="empty" hidden>Nessun servizio. Aggiungine uno con “+ Nuovo servizio”.</p>
 </main>
 
