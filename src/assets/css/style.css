@@ -277,7 +277,7 @@ input[type="number"], input[type="search"], select {
 input:focus, select:focus { border-color: var(--accent); }
 
 /* ---------- Admin table ---------- */
-.admin-wrap { max-width: 1180px; margin: 0 auto; padding: 26px 22px 60px; }
+.admin-wrap { max-width: 1720px; margin: 0 auto; padding: 26px 32px 60px; }
 .drag-hint { color: var(--faint); font-size: 13px; margin: 0 4px 18px; }
 
 /* ---------- Admin board (griglie per tipo/categoria) ---------- */
@@ -342,14 +342,28 @@ input:focus, select:focus { border-color: var(--accent); }
   display: grid; place-items: center; border-radius: 9px;
   background: rgba(255, 255, 255, 0.05);
 }
+/* Logo dell'app come icona di default: nessuno sfondo, immagine intera */
+.adm-ico-logo { background: none; object-fit: contain; }
 .adm-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .adm-name { font-weight: 620; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-dest {
   color: var(--accent); font-family: ui-monospace, monospace; font-size: 12px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.adm-acts { display: flex; gap: 4px; flex-shrink: 0; }
-.adm-acts .mini { margin-left: 0; padding: 5px 9px; font-size: 12px; }
+.adm-acts { display: flex; gap: 6px; flex-shrink: 0; }
+.icon-btn {
+  cursor: pointer;
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--panel-brd);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.icon-btn svg { width: 16px; height: 16px; display: block; }
+.icon-btn:hover { background: var(--panel-hover); color: var(--text); }
+.icon-btn.danger:hover { color: var(--danger); border-color: rgba(248, 113, 113, 0.45); background: rgba(248, 113, 113, 0.1); }
 .c-drag {
   width: 30px; text-align: center; cursor: grab;
   color: var(--faint); font-size: 16px; user-select: none;

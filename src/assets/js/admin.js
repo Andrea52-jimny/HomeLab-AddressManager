@@ -11,6 +11,20 @@
 
   const LOCS = [['internal', '🖥️ Interni'], ['external', '🌐 Esterni']];
 
+  // Logo dell'applicazione: usato come icona di default quando il servizio
+  // non ha un'emoji personalizzata (stesso file mostrato nelle tab del browser).
+  const APP_LOGO = 'assets/img/logo.png';
+
+  const ICON_EDIT =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const ICON_DEL =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' +
+    '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
+
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,18 +60,21 @@
   }
 
   function itemCard(s, dragEnabled) {
-    const icon = s.icon ? esc(s.icon) : (s.location === 'external' ? '🌐' : '🖥️');
+    // Emoji personalizzata se presente, altrimenti il logo dell'applicazione.
+    const iconHtml = s.icon
+      ? `<span class="adm-ico">${esc(s.icon)}</span>`
+      : `<img class="adm-ico adm-ico-logo" src="${APP_LOGO}" alt="" loading="lazy">`;
     return `
       <div class="adm-item" data-id="${s.id}" draggable="${dragEnabled}" title="${esc(dest(s))}">
         <span class="adm-grip">⠿</span>
-        <span class="adm-ico">${icon}</span>
+        ${iconHtml}
         <span class="adm-info">
           <span class="adm-name">${esc(s.name)}</span>
           <a class="adm-dest" href="${esc(s.link)}" target="_blank" rel="noopener">${dest(s)}</a>
         </span>
         <span class="adm-acts">
-          <button class="mini" data-edit="${s.id}">Modifica</button>
-          <button class="mini danger" data-del="${s.id}">Elimina</button>
+          <button class="icon-btn" data-edit="${s.id}" title="Modifica" aria-label="Modifica">${ICON_EDIT}</button>
+          <button class="icon-btn danger" data-del="${s.id}" title="Elimina" aria-label="Elimina">${ICON_DEL}</button>
         </span>
       </div>`;
   }
