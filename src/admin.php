@@ -108,6 +108,12 @@ $CSRF = csrf_token();
             <input type="text" name="icon" maxlength="4" placeholder="🚀" class="w-icon">
         </label>
 
+        <label>URL icona (opzionale)
+            <input type="url" name="icon_url" maxlength="512"
+                   placeholder="https://.../favicon.ico">
+            <span class="field-hint">Se vuoto, la favicon del servizio viene rilevata in automatico. L'emoji, se impostata, ha la precedenza.</span>
+        </label>
+
         <p class="form-error" id="form-error" hidden></p>
 
         <div class="modal-actions">

@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 
 // Versione asset: incrementa per forzare i browser a ricaricare css/js.
-define('ASSET_VER', '6');
+define('ASSET_VER', '7');
 
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
@@ -60,30 +60,37 @@ function ensure_schema(): void
     );
 
     $version = (int)(setting_get('schema_version') ?? 0);
-    if ($version >= 2) {
+    if ($version >= 3) {
         return;
     }
 
-    $pdo->exec(
-        'CREATE TABLE IF NOT EXISTS services (
-            id          INT AUTO_INCREMENT PRIMARY KEY,
-            name        VARCHAR(120) NOT NULL,
-            description TEXT,
-            ip          VARCHAR(64)  DEFAULT NULL,
-            port        INT          DEFAULT NULL,
-            url         VARCHAR(512) DEFAULT NULL,
-            scheme      VARCHAR(8)   NOT NULL DEFAULT "http",
-            icon        VARCHAR(8)   DEFAULT NULL,
-            location    ENUM("internal","external") NOT NULL DEFAULT "internal",
-            sort_order  INT          NOT NULL DEFAULT 0,
-            created_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
-            updated_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
-    );
-    // v2: colonna categoria
-    $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS category VARCHAR(80) DEFAULT NULL');
+    // v1 -> v2: tabella services + colonna categoria
+    if ($version < 2) {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS services (
+                id          INT AUTO_INCREMENT PRIMARY KEY,
+                name        VARCHAR(120) NOT NULL,
+                description TEXT,
+                ip          VARCHAR(64)  DEFAULT NULL,
+                port        INT          DEFAULT NULL,
+                url         VARCHAR(512) DEFAULT NULL,
+                scheme      VARCHAR(8)   NOT NULL DEFAULT "http",
+                icon        VARCHAR(8)   DEFAULT NULL,
+                location    ENUM("internal","external") NOT NULL DEFAULT "internal",
+                sort_order  INT          NOT NULL DEFAULT 0,
+                created_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+                updated_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+        $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS category VARCHAR(80) DEFAULT NULL');
+        setting_set('schema_version', '2');
+    }
 
-    setting_set('schema_version', '2');
+    // v2 -> v3: colonna icon_url (favicon personalizzata / auto-rilevata)
+    if ($version < 3) {
+        $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS icon_url VARCHAR(512) DEFAULT NULL');
+        setting_set('schema_version', '3');
+    }
 }
 
 /** Legge un valore dalla tabella settings */

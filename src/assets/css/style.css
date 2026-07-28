@@ -197,6 +197,7 @@ a { color: inherit; text-decoration: none; }
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.05);
 }
+.tile-ico img.favicon { width: 24px; height: 24px; object-fit: contain; display: block; }
 .tile-name {
   font-weight: 620;
   font-size: 13px;
@@ -275,6 +276,7 @@ input[type="number"], input[type="search"], select {
   transition: border-color 0.15s;
 }
 input:focus, select:focus { border-color: var(--accent); }
+.field-hint { display: block; margin-top: 6px; color: var(--faint); font-size: 12px; font-weight: 400; }
 
 /* ---------- Admin table ---------- */
 .admin-wrap { max-width: 1720px; margin: 0 auto; padding: 26px 32px 60px; }

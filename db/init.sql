@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS services (
   url         VARCHAR(512) DEFAULT NULL,
   scheme      VARCHAR(8)   NOT NULL DEFAULT 'http',
   icon        VARCHAR(8)   DEFAULT NULL,
+  icon_url    VARCHAR(512) DEFAULT NULL,
   category    VARCHAR(80)  DEFAULT NULL,
   location    ENUM('internal','external') NOT NULL DEFAULT 'internal',
   sort_order  INT          NOT NULL DEFAULT 0,
@@ -22,5 +23,5 @@ CREATE TABLE IF NOT EXISTS services (
   updated_at  TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT INTO settings (name, value) VALUES ('schema_version', '2')
+INSERT INTO settings (name, value) VALUES ('schema_version', '3')
   ON DUPLICATE KEY UPDATE value = VALUES(value);

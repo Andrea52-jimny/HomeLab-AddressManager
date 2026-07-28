@@ -11,9 +11,23 @@
 
   const LOCS = [['internal', '🖥️ Interni'], ['external', '🌐 Esterni']];
 
-  // Logo dell'applicazione: usato come icona di default quando il servizio
-  // non ha un'emoji personalizzata (stesso file mostrato nelle tab del browser).
-  const APP_LOGO = 'assets/img/logo.png';
+  // Ricava l'URL della favicon di un servizio.
+  //  - icon_url manuale: ha la precedenza
+  //  - servizio interno (IP privato / host senza dominio): favicon.ico diretta
+  //    (la scarica il browser dell'utente, che è nella stessa rete)
+  //  - servizio esterno (dominio pubblico): servizio favicon di Google
+  function faviconUrl(s) {
+    if (s.icon_url) return s.icon_url;
+    let u;
+    try { u = new URL(s.link); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const host = u.hostname;
+    const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+    const isLocal = isIp || !host.includes('.') ||
+      /\.(local|lan|home|internal)$/i.test(host);
+    if (isLocal) return u.origin + '/favicon.ico';
+    return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(host) + '&sz=64';
+  }
 
   const ICON_EDIT =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
@@ -60,10 +74,18 @@
   }
 
   function itemCard(s, dragEnabled) {
-    // Emoji personalizzata se presente, altrimenti il logo dell'applicazione.
-    const iconHtml = s.icon
-      ? `<span class="adm-ico">${esc(s.icon)}</span>`
-      : `<img class="adm-ico adm-ico-logo" src="${APP_LOGO}" alt="" loading="lazy">`;
+    // Emoji personalizzata se presente, altrimenti la favicon del servizio;
+    // se la favicon non carica, il fallback è l'emoji per tipo (gestito on-error).
+    const fb = s.location === 'external' ? '🌐' : '🖥️';
+    let iconHtml;
+    if (s.icon) {
+      iconHtml = `<span class="adm-ico">${esc(s.icon)}</span>`;
+    } else {
+      const fav = faviconUrl(s);
+      iconHtml = fav
+        ? `<img class="adm-ico adm-ico-logo favicon" src="${esc(fav)}" alt="" loading="lazy" data-fallback="${fb}">`
+        : `<span class="adm-ico">${fb}</span>`;
+    }
     return `
       <div class="adm-item" data-id="${s.id}" draggable="${dragEnabled}" title="${esc(dest(s))}">
         <span class="adm-grip">⠿</span>
@@ -192,6 +214,7 @@
       form.port.value = svc.port ?? '';
       form.url.value = svc.url || '';
       form.icon.value = svc.icon || '';
+      form.icon_url.value = svc.icon_url || '';
       form.scheme.value = svc.scheme || 'http';
       form.querySelector(`input[name="location"][value="${svc.location}"]`).checked = true;
     }
@@ -219,6 +242,18 @@
     closeModal();
     load();
   });
+
+  // Favicon non caricata -> sostituisci con l'emoji di fallback.
+  // (l'evento 'error' delle <img> non fa bubbling: si cattura in fase di capture)
+  board.addEventListener('error', (e) => {
+    const img = e.target;
+    if (img.tagName === 'IMG' && img.classList.contains('favicon')) {
+      const span = document.createElement('span');
+      span.className = 'adm-ico';
+      span.textContent = img.dataset.fallback || '🖥️';
+      img.replaceWith(span);
+    }
+  }, true);
 
   board.addEventListener('click', async (e) => {
     const edit = e.target.closest('[data-edit]');

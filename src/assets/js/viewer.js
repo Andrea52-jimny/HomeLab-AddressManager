@@ -17,19 +17,50 @@
     String(s ?? '').replace(/[&<>"']/g, (c) =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // URL della favicon del servizio (icon_url manuale, altrimenti auto-rilevata).
+  function faviconUrl(s) {
+    if (s.icon_url) return s.icon_url;
+    let u;
+    try { u = new URL(s.link); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const host = u.hostname;
+    const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+    const isLocal = isIp || !host.includes('.') ||
+      /\.(local|lan|home|internal)$/i.test(host);
+    if (isLocal) return u.origin + '/favicon.ico';
+    return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(host) + '&sz=64';
+  }
+
   function card(s) {
-    const icon = s.icon ? esc(s.icon) : (s.location === 'external' ? '🌐' : '🖥️');
     const host = s.url
       ? esc(s.link.replace(/^https?:\/\//, ''))
       : esc([s.ip, s.port].filter(Boolean).join(':'));
     const tip = esc([s.name, s.description, host].filter(Boolean).join(' · '));
+    const fb = s.location === 'external' ? '🌐' : '🖥️';
+    let ico;
+    if (s.icon) {
+      ico = esc(s.icon);
+    } else {
+      const fav = faviconUrl(s);
+      ico = fav
+        ? `<img class="favicon" src="${esc(fav)}" alt="" loading="lazy" data-fallback="${fb}">`
+        : fb;
+    }
     return `
       <a class="tile" href="${esc(s.link)}" target="_blank" rel="noopener" title="${tip}">
-        <div class="tile-ico">${icon}</div>
+        <div class="tile-ico">${ico}</div>
         <div class="tile-name">${esc(s.name)}</div>
         <div class="tile-host">${host}</div>
       </a>`;
   }
+
+  // Favicon non caricata -> ripiego sull'emoji (l'evento 'error' non fa bubbling).
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (img.tagName === 'IMG' && img.classList.contains('favicon')) {
+      img.replaceWith(document.createTextNode(img.dataset.fallback || ''));
+    }
+  }, true);
 
   // Raggruppa mantenendo l'ordine di sort_order; le voci senza categoria vanno in coda.
   function grouped(list) {

@@ -34,7 +34,7 @@ function build_link(array $s): string
 
 if ($method === 'GET') {
     $rows = db()->query(
-        'SELECT id, name, description, ip, port, url, scheme, icon, category, location
+        'SELECT id, name, description, ip, port, url, scheme, icon, icon_url, category, location
          FROM services
          ORDER BY sort_order ASC, name ASC'
     )->fetchAll();
@@ -109,6 +109,7 @@ if ($method === 'POST') {
         $url         = trim((string)($body['url'] ?? ''));
         $scheme      = ($body['scheme'] ?? 'http') === 'https' ? 'https' : 'http';
         $icon        = trim((string)($body['icon'] ?? ''));
+        $iconUrl     = trim((string)($body['icon_url'] ?? ''));
         $category    = trim((string)($body['category'] ?? ''));
         $location    = ($body['location'] ?? 'internal') === 'external' ? 'external' : 'internal';
 
@@ -125,16 +126,17 @@ if ($method === 'POST') {
             json_out(['error' => 'Porta non valida'], 422);
         }
         $icon = mb_substr($icon, 0, 4);
+        $iconUrl = mb_substr($iconUrl, 0, 512);
         $category = mb_substr($category, 0, 80);
 
         if ($action === 'create') {
             $stmt = db()->prepare(
-                'INSERT INTO services (name, description, ip, port, url, scheme, icon, category, location)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO services (name, description, ip, port, url, scheme, icon, icon_url, category, location)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $stmt->execute([
                 $name, $description, $ip ?: null, $port, $url ?: null,
-                $scheme, $icon ?: null, $category ?: null, $location,
+                $scheme, $icon ?: null, $iconUrl ?: null, $category ?: null, $location,
             ]);
             json_out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
         } else {
@@ -144,12 +146,12 @@ if ($method === 'POST') {
             }
             $stmt = db()->prepare(
                 'UPDATE services
-                 SET name=?, description=?, ip=?, port=?, url=?, scheme=?, icon=?, category=?, location=?
+                 SET name=?, description=?, ip=?, port=?, url=?, scheme=?, icon=?, icon_url=?, category=?, location=?
                  WHERE id=?'
             );
             $stmt->execute([
                 $name, $description, $ip ?: null, $port, $url ?: null,
-                $scheme, $icon ?: null, $category ?: null, $location, $id,
+                $scheme, $icon ?: null, $iconUrl ?: null, $category ?: null, $location, $id,
             ]);
             json_out(['ok' => true]);
         }
