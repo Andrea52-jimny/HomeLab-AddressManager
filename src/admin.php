@@ -104,9 +104,20 @@ $CSRF = csrf_token();
             </label>
         </fieldset>
 
-        <label>Icona (emoji, opzionale)
-            <input type="text" name="icon" maxlength="4" placeholder="🚀" class="w-icon">
-        </label>
+        <label class="lbl">Icona (emoji, opzionale)</label>
+        <div class="emoji-field">
+            <input type="hidden" name="icon" value="">
+            <button type="button" class="emoji-trigger" id="emoji-trigger" aria-haspopup="true">
+                <span class="emoji-current is-empty" id="emoji-current">🙂</span>
+                <span class="emoji-trigger-label" id="emoji-label">Scegli un'emoji…</span>
+                <span class="emoji-caret">▾</span>
+            </button>
+            <button type="button" class="emoji-clear" id="emoji-clear" title="Nessuna emoji" aria-label="Rimuovi emoji">✕</button>
+            <div class="emoji-pop" id="emoji-pop" hidden>
+                <input type="search" class="emoji-search" id="emoji-search" placeholder="Cerca emoji…" autocomplete="off">
+                <div class="emoji-grid" id="emoji-grid"></div>
+            </div>
+        </div>
 
         <label>URL icona (opzionale)
             <input type="url" name="icon_url" maxlength="512"

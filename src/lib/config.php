@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 
 // Versione asset: incrementa per forzare i browser a ricaricare css/js.
-define('ASSET_VER', '7');
+define('ASSET_VER', '8');
 
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
