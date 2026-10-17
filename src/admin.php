@@ -32,27 +32,30 @@ $CSRF = csrf_token();
         <input id="filter" type="search" placeholder="Filtra servizi…">
     </div>
     <div class="topbar-actions">
-        <button id="btn-add" class="btn-primary">+ Nuovo servizio</button>
+        <button id="btn-add" class="btn-primary">+ Indirizzo</button>
+        <button id="btn-add-folder" class="btn-ghost">📁 Cartella</button>
+        <button id="btn-cats" class="btn-ghost">🏷 Categorie</button>
         <a class="btn-ghost" href="index.php">Vista</a>
         <a class="btn-ghost" href="logout.php">Esci</a>
     </div>
 </header>
 
 <main class="admin-wrap">
-    <p class="drag-hint">⠿ Trascina le mattonelle tra le griglie: sposti l'oggetto e ne cambi categoria e tipo (interno/esterno). L'ordine è condiviso con la vista.</p>
+    <p class="drag-hint">⠿ Trascina le mattonelle tra le griglie: sposti l'oggetto e ne cambi categoria e tipo (interno/esterno). Trascinandolo dentro una 📁 cartella lo metti nella cartella, che nella vista si apre con un clic. Da telefono trascina dalla maniglia ⠿; <kbd>Esc</kbd> annulla. 🔒 = visibile solo qui nell'admin.</p>
     <div id="board" class="adm-board"></div>
-    <p class="empty" id="empty" hidden>Nessun servizio. Aggiungine uno con “+ Nuovo servizio”.</p>
+    <p class="empty" id="empty" hidden>Nessun servizio. Aggiungine uno con “+ Indirizzo”.</p>
 </main>
 
 <!-- Modal form -->
 <div id="modal" class="modal" hidden>
   <div class="modal-card">
     <div class="modal-head">
-        <h2 id="modal-title">Nuovo servizio</h2>
+        <h2 id="modal-title">Nuovo indirizzo</h2>
         <button class="modal-close" id="modal-close">✕</button>
     </div>
     <form id="svc-form">
         <input type="hidden" name="id" value="">
+        <input type="hidden" name="kind" value="link">
 
         <label>Nome <span class="req">*</span>
             <input type="text" name="name" required maxlength="120" placeholder="Es. Proxmox">
@@ -63,13 +66,23 @@ $CSRF = csrf_token();
                    placeholder="Cosa apre questo link">
         </label>
 
-        <label>Categoria
-            <input type="text" name="category" maxlength="80" list="cat-list"
-                   placeholder="Es. Media, Rete, Storage…">
-            <datalist id="cat-list"></datalist>
+        <label class="fld-folder" id="fld-folder">Cartella
+            <select name="parent_id">
+                <option value="">— Nessuna (in griglia) —</option>
+            </select>
+            <span class="field-hint">Se scegli una cartella, l'indirizzo compare dentro di essa ed eredita categoria e posizione.</span>
         </label>
 
-        <div class="loc-toggle">
+        <label id="fld-cat">Categoria
+            <select name="category">
+                <option value="">— Senza categoria —</option>
+            </select>
+            <input type="text" id="cat-new" maxlength="80" hidden
+                   placeholder="Nome della nuova categoria">
+            <span class="field-hint" id="inherit-hint" hidden>Ereditata dalla cartella scelta.</span>
+        </label>
+
+        <div class="loc-toggle" id="fld-loc">
             <span>Posizione</span>
             <div class="seg">
                 <label><input type="radio" name="location" value="internal" checked> 🖥️ Interno</label>
@@ -77,7 +90,15 @@ $CSRF = csrf_token();
             </div>
         </div>
 
-        <fieldset class="field-group">
+        <div class="loc-toggle">
+            <span>Visibilità</span>
+            <div class="seg">
+                <label><input type="radio" name="is_private" value="0" checked> 👁️ Pubblico</label>
+                <label><input type="radio" name="is_private" value="1"> 🔒 Solo admin</label>
+            </div>
+        </div>
+
+        <fieldset class="field-group fld-addr">
             <legend>Indirizzo interno (IP + porta)</legend>
             <div class="row3">
                 <label class="w-scheme">Schema
@@ -95,9 +116,9 @@ $CSRF = csrf_token();
             </div>
         </fieldset>
 
-        <div class="or-sep"><span>oppure</span></div>
+        <div class="or-sep fld-addr"><span>oppure</span></div>
 
-        <fieldset class="field-group">
+        <fieldset class="field-group fld-addr">
             <legend>URL esterno</legend>
             <label>URL
                 <input type="url" name="url" placeholder="https://esempio.com">
@@ -119,7 +140,7 @@ $CSRF = csrf_token();
             </div>
         </div>
 
-        <label>URL icona (opzionale)
+        <label class="fld-addr">URL icona (opzionale)
             <input type="url" name="icon_url" maxlength="512"
                    placeholder="https://.../favicon.ico">
             <span class="field-hint">Se vuoto, la favicon del servizio viene rilevata in automatico. L'emoji, se impostata, ha la precedenza.</span>
@@ -132,6 +153,26 @@ $CSRF = csrf_token();
             <button type="submit" class="btn-primary">Salva</button>
         </div>
     </form>
+  </div>
+</div>
+
+<!-- Modal categorie -->
+<div id="cat-modal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+        <h2>Categorie</h2>
+        <button class="modal-close" id="cat-close">✕</button>
+    </div>
+    <p class="field-hint">Le categorie restano salvate anche se nessun servizio le usa: nel form le scegli da elenco, senza riscriverle. L'ordine qui è quello della vista.</p>
+    <div id="cat-box" class="cat-list"></div>
+    <form id="cat-add-form" class="cat-add">
+        <input type="text" id="cat-add-name" maxlength="80" placeholder="Nuova categoria…">
+        <button type="submit" class="btn-primary">Aggiungi</button>
+    </form>
+    <p class="form-error" id="cat-error" hidden></p>
+    <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="cat-done">Chiudi</button>
+    </div>
   </div>
 </div>
 

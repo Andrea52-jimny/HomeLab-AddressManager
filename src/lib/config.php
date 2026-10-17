@@ -7,7 +7,10 @@ declare(strict_types=1);
  */
 
 // Versione asset: incrementa per forzare i browser a ricaricare css/js.
-define('ASSET_VER', '8');
+define('ASSET_VER', '9');
+
+// Versione schema attesa dal codice (vedi ensure_schema()).
+define('SCHEMA_VERSION', 4);
 
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
@@ -42,6 +45,7 @@ function db(): PDO
 /**
  * Migrazione schema idempotente: crea le tabelle se mancano e applica
  * le modifiche incrementali. Gira una sola volta per richiesta.
+ * Nessun dato viene toccato: i volumi esistenti si aggiornano da soli.
  */
 function ensure_schema(): void
 {
@@ -60,7 +64,7 @@ function ensure_schema(): void
     );
 
     $version = (int)(setting_get('schema_version') ?? 0);
-    if ($version >= 3) {
+    if ($version >= SCHEMA_VERSION) {
         return;
     }
 
@@ -91,6 +95,41 @@ function ensure_schema(): void
         $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS icon_url VARCHAR(512) DEFAULT NULL');
         setting_set('schema_version', '3');
     }
+
+    // v3 -> v4: categorie salvate in tabella, cartelle di indirizzi
+    //           (kind + parent_id) ed elementi visibili solo da admin.
+    if ($version < 4) {
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS categories (
+                id         INT AUTO_INCREMENT PRIMARY KEY,
+                name       VARCHAR(80) NOT NULL,
+                sort_order INT         NOT NULL DEFAULT 0,
+                created_at TIMESTAMP   DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_categories_name (name)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+        $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT "link"');
+        $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS parent_id INT DEFAULT NULL');
+        $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS is_private TINYINT(1) NOT NULL DEFAULT 0');
+        $pdo->exec('ALTER TABLE services ADD INDEX IF NOT EXISTS idx_services_parent (parent_id)');
+
+        // Le categorie già scritte sui servizi diventano categorie salvate.
+        $pdo->exec(
+            'INSERT IGNORE INTO categories (name, sort_order)
+             SELECT DISTINCT TRIM(category), 0
+             FROM services
+             WHERE category IS NOT NULL AND TRIM(category) <> ""'
+        );
+        // Ordine iniziale alfabetico (poi riordinabile dall'admin).
+        $rows = $pdo->query('SELECT id FROM categories ORDER BY name ASC')->fetchAll();
+        $upd  = $pdo->prepare('UPDATE categories SET sort_order = ? WHERE id = ?');
+        $pos  = 0;
+        foreach ($rows as $r) {
+            $upd->execute([$pos++, (int)$r['id']]);
+        }
+
+        setting_set('schema_version', '4');
+    }
 }
 
 /** Legge un valore dalla tabella settings */
@@ -110,6 +149,42 @@ function setting_set(string $key, string $value): void
          ON DUPLICATE KEY UPDATE value = VALUES(value)'
     );
     $stmt->execute([$key, $value]);
+}
+
+/** Elenco categorie salvate, nell'ordine scelto dall'admin */
+function categories_all(): array
+{
+    $rows = db()->query(
+        'SELECT id, name, sort_order FROM categories ORDER BY sort_order ASC, name ASC'
+    )->fetchAll();
+
+    foreach ($rows as &$r) {
+        $r['id']         = (int)$r['id'];
+        $r['sort_order'] = (int)$r['sort_order'];
+    }
+    unset($r);
+
+    return $rows;
+}
+
+/** True se esiste già una categoria con questo nome */
+function category_exists(string $name): bool
+{
+    $stmt = db()->prepare('SELECT 1 FROM categories WHERE name = ? LIMIT 1');
+    $stmt->execute([trim($name)]);
+    return (bool)$stmt->fetchColumn();
+}
+
+/** Salva la categoria se non esiste già (in coda all'ordine) */
+function category_ensure(string $name): void
+{
+    $name = mb_substr(trim($name), 0, 80);
+    if ($name === '') {
+        return;
+    }
+    $max = (int)db()->query('SELECT COALESCE(MAX(sort_order), -1) FROM categories')->fetchColumn();
+    $stmt = db()->prepare('INSERT IGNORE INTO categories (name, sort_order) VALUES (?, ?)');
+    $stmt->execute([$name, $max + 1]);
 }
 
 /** True se la password admin è già stata configurata */

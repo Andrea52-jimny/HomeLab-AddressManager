@@ -557,3 +557,108 @@ input:focus, select:focus { border-color: var(--accent); }
   .adm-grid { grid-template-columns: 1fr; }
   .cards { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }
+
+/* L'attributo hidden deve vincere sui display dichiarati sopra
+   (es. label { display: block }), altrimenti i campi nascosti restano visibili. */
+[hidden] { display: none; }
+
+/* ---------- Cartelle di indirizzi (vista) ---------- */
+.tile { position: relative; }
+.tile-lock {
+  position: absolute; top: 5px; left: 6px;
+  font-size: 10px; line-height: 1; opacity: 0.75;
+}
+.tile-folder {
+  font: inherit; color: inherit; cursor: pointer;
+  width: 100%;
+}
+.tile-folder .tile-ico { background: rgba(110, 168, 254, 0.12); }
+.tile-folder .tile-host { font-family: inherit; }   /* "3 indirizzi" non è un host */
+.tile-folder.open {
+  border-color: var(--accent);
+  background: rgba(110, 168, 254, 0.1);
+}
+.fold-caret {
+  position: absolute; top: 6px; right: 8px;
+  font-size: 11px; color: var(--faint);
+  transition: transform 0.15s, color 0.15s;
+}
+.tile-folder.open .fold-caret { transform: rotate(180deg); color: var(--accent); }
+.folder-panel {
+  grid-column: 1 / -1;
+  margin: 2px 0 6px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(110, 168, 254, 0.28);
+  background: rgba(110, 168, 254, 0.05);
+}
+.folder-panel[hidden] { display: none; }
+.folder-empty { color: var(--faint); font-size: 12px; text-align: center; margin: 6px 0; }
+
+/* ---------- Cartelle di indirizzi (admin) ---------- */
+.adm-folder {
+  grid-column: 1 / -1;
+  border-radius: 12px;
+  border: 1px solid rgba(110, 168, 254, 0.28);
+  background: rgba(110, 168, 254, 0.05);
+  padding: 8px;
+  cursor: grab;
+}
+.adm-folder.dragging { opacity: 0.5; cursor: grabbing; }
+.adm-fold-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 4px 4px 8px;
+  min-width: 0;
+}
+.adm-fold-head .adm-ico { background: rgba(110, 168, 254, 0.14); }
+.adm-fold-sub { color: var(--faint); font-size: 12px; }
+.adm-grid-nested {
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px dashed var(--panel-brd);
+  padding: 8px;
+  min-height: 48px;
+}
+.adm-grid-nested.over { border-color: var(--accent); background: rgba(110, 168, 254, 0.08); }
+.adm-lock { font-size: 12px; flex-shrink: 0; opacity: 0.8; }
+
+.drag-hint kbd {
+  font-size: 11px; font-family: inherit;
+  border: 1px solid var(--panel-brd); border-radius: 6px;
+  padding: 1px 6px; color: var(--muted);
+}
+
+/* ---------- Trascinamento (pointer events) ---------- */
+.adm-item, .adm-fold-head { user-select: none; -webkit-user-select: none; }
+.adm-grip { touch-action: none; }          /* da touch si trascina dalla maniglia */
+.adm-item.dragging, .adm-folder.dragging { pointer-events: none; }
+body.is-dragging { cursor: grabbing; }
+body.is-dragging .adm-item, body.is-dragging .adm-folder { cursor: grabbing; }
+
+/* ---------- Campi ereditati dalla cartella ---------- */
+.is-locked { opacity: 0.6; }
+.is-locked select, .is-locked input { cursor: not-allowed; }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+.icon-btn:disabled:hover { background: rgba(255, 255, 255, 0.04); color: var(--muted); }
+
+/* ---------- Gestione categorie ---------- */
+.cat-list { display: grid; gap: 8px; margin-bottom: 14px; }
+.cat-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--panel-brd);
+}
+.cat-name {
+  flex: 1; min-width: 0; font-weight: 620; font-size: 14px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cat-add { display: flex; gap: 8px; align-items: flex-start; }
+.cat-add input { margin-top: 0; }
+.cat-add .btn-primary { white-space: nowrap; }
+#cat-modal .modal-card { display: grid; gap: 14px; }
+#cat-modal .modal-head { margin-bottom: 0; }
+
+@media (max-width: 820px) {
+  .adm-grid-nested { grid-template-columns: 1fr; }
+}
