@@ -12,7 +12,7 @@ The user interface is in Italian.
 ## Features
 
 - **View**: internal and external services grouped by category, with search (`/` to focus, Enter opens the first result), filters, pinned services and one-click address copy.
-- **Status**: the server contacts each address at most once a minute, while a page is open, and flags services that do not respond or return a 5xx error.
+- **Status**: the server contacts each address at most once a minute, while a page is open, and shows a dot next to each one: green if it responds, amber on a 5xx error, red if it does not respond.
 - **Management**: drag addresses between categories and folders, on phones too. The form warns you when an address is already in use.
 - **Hosts and ports**: which ports are taken on each machine.
 - **Private items**: visible only after signing in. Filtering happens on the server, so visitors never receive even their names.

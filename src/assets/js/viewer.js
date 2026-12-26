@@ -10,16 +10,13 @@
   const search = $('#search');
   const childrenOf = (id) => all.filter((s) => s.parent_id === id);
   const links = () => all.filter((s) => s.kind === 'link');
-  const isBad = (s) => status[s.id] && status[s.id].state !== 'up';
 
   function tile(s) {
-    const address = shortAddress(s);
-    const bad = isBad(s);
-    return `<div class="tile${bad ? ` is-${esc(status[s.id].state)}` : ''}" data-id="${s.id}">
+    return `<div class="tile" data-id="${s.id}">
         ${serviceIcon(s)}
         <a class="tile-text" href="${esc(s.link)}" target="_blank" rel="noopener" title="${esc([s.name, s.description].filter(Boolean).join(' · '))}">
           <b>${esc(s.name)}${s.is_private ? `<span class="lock" title="Solo dopo l'accesso">${svg('lock')}</span>` : ''}</b>
-          <small>${bad ? `<em>${esc(stateText(status[s.id]))}</em> · ` : ''}${esc(address)}</small>
+          <small>${esc(shortAddress(s))}</small>
         </a>
         ${checked && s.check_status ? stateDot(status[s.id]) : ''}
         <button type="button" class="icon-btn tile-copy" data-copy="${esc(s.link)}" aria-label="Copia l'indirizzo di ${esc(s.name)}" title="Copia indirizzo">${svg('copy')}</button>
@@ -29,11 +26,10 @@
   // Cartella: mattonella che apre e chiude il pannello con gli indirizzi dentro.
   function folder(f, kids, forceOpen) {
     const isOpen = forceOpen || open.has(f.id);
-    const bad = kids.filter(isBad).length;
     return `<button type="button" class="tile tile-folder" data-folder="${f.id}" aria-expanded="${isOpen}" title="${esc([f.name, f.description].filter(Boolean).join(' · '))}">
         ${serviceIcon(f)}
         <span class="tile-text"><b>${esc(f.name)}${f.is_private ? `<span class="lock" title="Solo dopo l'accesso">${svg('lock')}</span>` : ''}</b>
-          <small>${bad ? `<em>${plural(bad, 'non risponde', 'non rispondono')}</em> · ` : ''}${plural(kids.length, 'indirizzo', 'indirizzi')}</small></span>
+          <small>${plural(kids.length, 'indirizzo', 'indirizzi')}</small></span>
         <span class="caret">${svg('caret')}</span>
       </button>
       ${isOpen ? `<div class="folder-panel">${kids.length ? `<div class="cards">${kids.map(tile).join('')}</div>` : '<p class="hint">Cartella vuota.</p>'}</div>` : ''}`;
@@ -88,20 +84,6 @@
     document.querySelectorAll('.js-cats').forEach((box) => { box.innerHTML = html; });
   }
 
-  function renderVerdict() {
-    const seen = links().filter((s) => status[s.id]);
-    const bad = seen.filter(isBad);
-    const total = plural(links().length, 'servizio', 'servizi');
-    $('#verdict').textContent = !checked || !seen.length ? total[0].toUpperCase() + total.slice(1)
-      : !bad.length ? 'Tutto risponde'
-        : bad.length === 1 ? `${bad[0].name} non va` : `${bad.length} servizi non vanno`;
-    $('#lead').textContent = checked && seen.length
-      ? `${plural(seen.length, 'servizio controllato', 'servizi controllati')} alle ${new Date(Math.max(...seen.map((s) => status[s.id].checked_at)) * 1000).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
-      : '';
-    $('#issues').innerHTML = bad.map((s) =>
-      `<li class="${status[s.id].state === 'down' ? 'is-crit' : ''}"><a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.name)}: ${esc(stateText(status[s.id]))}</a></li>`).join('');
-  }
-
   function render() {
     const q = search.value.trim().toLowerCase();
     const names = categoryNames(cats, all);
@@ -120,7 +102,7 @@
     const first = q && $('#board .tile[data-id]');
     if (first) first.classList.add('is-first');
     $('#search-hint').hidden = !first;
-    renderVerdict();
+    $('#verdict').textContent = plural(links().length, 'servizio', 'servizi');
   }
 
   document.addEventListener('click', (e) => {

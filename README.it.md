@@ -12,7 +12,7 @@ L'interfaccia è in italiano.
 ## Funzioni
 
 - **Vista**: servizi interni ed esterni divisi per categoria, con ricerca (tasto `/`, Invio apre il primo risultato), filtri, servizi in evidenza e copia dell'indirizzo.
-- **Stato**: il server contatta gli indirizzi al massimo una volta al minuto, mentre una pagina è aperta, e segnala chi non risponde o dà un errore 5xx.
+- **Stato**: il server contatta gli indirizzi al massimo una volta al minuto, mentre una pagina è aperta, e mostra un puntino accanto a ognuno: verde se risponde, giallo se dà un errore 5xx, rosso se non risponde.
 - **Gestione**: trascina gli indirizzi tra categorie e cartelle, anche da telefono. Il modulo avvisa se un indirizzo è già usato.
 - **Host e porte**: quali porte sono occupate su ogni macchina.
 - **Elementi privati**: visibili solo dopo l'accesso. Il filtro è sul server: a chi non ha fatto accesso non arrivano nemmeno i nomi.

@@ -18,8 +18,6 @@ page_side('view');
 ?>
 <header class="verdict">
   <h1 id="verdict">Servizi</h1>
-  <p class="lead" id="lead"></p>
-  <ul class="issues" id="issues"></ul>
 </header>
 
 <div class="toolbar">

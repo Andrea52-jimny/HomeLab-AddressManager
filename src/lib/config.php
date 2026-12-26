@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 
 // Versione asset: incrementa per forzare i browser a ricaricare css/js.
-define('ASSET_VER', '10');
+define('ASSET_VER', '11');
 
 define('APP_VERSION', '1.0.0');
 
