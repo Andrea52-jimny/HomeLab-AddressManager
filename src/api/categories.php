@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/../lib/config.php';
+require __DIR__ . '/../lib/store.php';
 
 /*
  * API categorie.
@@ -14,13 +14,15 @@ require __DIR__ . '/../lib/config.php';
 $method = $_SERVER['REQUEST_METHOD'];
 
 if ($method === 'GET') {
-    json_out(['categories' => categories_all()]);
+    require_view_api();
+    $admin = is_admin();
+    json_out(['categories' => categories_for(visible_services(services_all(), $admin), $admin)]);
 }
 
 if ($method === 'POST') {
     require_admin_api();
 
-    $body   = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $body   = request_body();
     $action = $body['action'] ?? '';
     $name   = mb_substr(trim((string)($body['name'] ?? '')), 0, 80);
     $id     = (int)($body['id'] ?? 0);

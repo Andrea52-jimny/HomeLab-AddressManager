@@ -1,202 +1,168 @@
+'use strict';
 (() => {
-  'use strict';
-  let all = [];        // indirizzi + cartelle (i privati arrivano solo se admin)
-  let cats = [];       // categorie salvate, nell'ordine scelto in admin
-  let isAdmin = false;
+  let all = [];             // indirizzi + cartelle (i privati arrivano solo dopo l'accesso)
+  let cats = [];            // categorie salvate, nell'ordine scelto
+  let status = {};          // id -> esito dell'ultimo controllo
+  let checked = false;      // true quando è arrivato almeno un esito
+  let category = null;      // filtro attivo; '' = senza categoria
   const open = new Set();   // id delle cartelle aperte
 
-  const els = {
-    search: document.getElementById('search'),
-    internal: document.getElementById('col-internal'),
-    external: document.getElementById('col-external'),
-    emptyInt: document.getElementById('empty-internal'),
-    emptyExt: document.getElementById('empty-external'),
-    countInt: document.getElementById('count-int'),
-    countExt: document.getElementById('count-ext'),
-    noRes: document.getElementById('no-results'),
-  };
-
-  const esc = (s) =>
-    String(s ?? '').replace(/[&<>"']/g, (c) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-  const catOf = (s) => (s.category || '').trim();
+  const search = $('#search');
   const childrenOf = (id) => all.filter((s) => s.parent_id === id);
-  const LOCK = '<span class="tile-lock" title="Visibile solo da admin">🔒</span>';
+  const links = () => all.filter((s) => s.kind === 'link');
+  const isBad = (s) => status[s.id] && status[s.id].state !== 'up';
 
-  // URL della favicon del servizio (icon_url manuale, altrimenti auto-rilevata).
-  function faviconUrl(s) {
-    if (s.icon_url) return s.icon_url;
-    let u;
-    try { u = new URL(s.link); } catch (e) { return null; }
-    if (!/^https?:$/.test(u.protocol)) return null;
-    const host = u.hostname;
-    const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
-    const isLocal = isIp || !host.includes('.') ||
-      /\.(local|lan|home|internal)$/i.test(host);
-    if (isLocal) return u.origin + '/favicon.ico';
-    return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(host) + '&sz=64';
+  function tile(s) {
+    const address = shortAddress(s);
+    const bad = isBad(s);
+    return `<div class="tile${bad ? ` is-${esc(status[s.id].state)}` : ''}" data-id="${s.id}">
+        ${serviceIcon(s)}
+        <a class="tile-text" href="${esc(s.link)}" target="_blank" rel="noopener" title="${esc([s.name, s.description].filter(Boolean).join(' · '))}">
+          <b>${esc(s.name)}${s.is_private ? `<span class="lock" title="Solo dopo l'accesso">${svg('lock')}</span>` : ''}</b>
+          <small>${bad ? `<em>${esc(stateText(status[s.id]))}</em> · ` : ''}${esc(address)}</small>
+        </a>
+        ${checked && s.check_status ? stateDot(status[s.id]) : ''}
+        <button type="button" class="icon-btn tile-copy" data-copy="${esc(s.link)}" aria-label="Copia l'indirizzo di ${esc(s.name)}" title="Copia indirizzo">${svg('copy')}</button>
+      </div>`;
   }
 
-  function card(s) {
-    const host = s.url
-      ? esc(s.link.replace(/^https?:\/\//, ''))
-      : esc([s.ip, s.port].filter(Boolean).join(':'));
-    const tip = esc([s.name, s.description, host].filter(Boolean).join(' · '));
-    const fb = s.location === 'external' ? '🌐' : '🖥️';
-    let ico;
-    if (s.icon) {
-      ico = esc(s.icon);
-    } else {
-      const fav = faviconUrl(s);
-      ico = fav
-        ? `<img class="favicon" src="${esc(fav)}" alt="" loading="lazy" data-fallback="${fb}">`
-        : fb;
-    }
-    return `
-      <a class="tile" href="${esc(s.link)}" target="_blank" rel="noopener" title="${tip}">
-        ${isAdmin && s.is_private ? LOCK : ''}
-        <div class="tile-ico">${ico}</div>
-        <div class="tile-name">${esc(s.name)}</div>
-        <div class="tile-host">${host}</div>
-      </a>`;
-  }
-
-  // Cartella: mattonella che apre/chiude il pannello con gli indirizzi dentro.
-  function folderCard(f, kids, forceOpen) {
+  // Cartella: mattonella che apre e chiude il pannello con gli indirizzi dentro.
+  function folder(f, kids, forceOpen) {
     const isOpen = forceOpen || open.has(f.id);
-    const ico = f.icon ? esc(f.icon) : '📁';
-    const n = kids.length;
-    const sub = n === 1 ? '1 indirizzo' : n + ' indirizzi';
-    const inner = kids.length
-      ? `<div class="cards">${kids.map(card).join('')}</div>`
-      : '<p class="folder-empty">Cartella vuota.</p>';
-    return `
-      <button type="button" class="tile tile-folder${isOpen ? ' open' : ''}"
-              data-folder="${f.id}" aria-expanded="${isOpen}" title="${esc(f.name)}">
-        ${isAdmin && f.is_private ? LOCK : ''}
-        <span class="fold-caret">▾</span>
-        <div class="tile-ico">${ico}</div>
-        <div class="tile-name">${esc(f.name)}</div>
-        <div class="tile-host">${sub}</div>
+    const bad = kids.filter(isBad).length;
+    return `<button type="button" class="tile tile-folder" data-folder="${f.id}" aria-expanded="${isOpen}" title="${esc([f.name, f.description].filter(Boolean).join(' · '))}">
+        ${serviceIcon(f)}
+        <span class="tile-text"><b>${esc(f.name)}${f.is_private ? `<span class="lock" title="Solo dopo l'accesso">${svg('lock')}</span>` : ''}</b>
+          <small>${bad ? `<em>${plural(bad, 'non risponde', 'non rispondono')}</em> · ` : ''}${plural(kids.length, 'indirizzo', 'indirizzi')}</small></span>
+        <span class="caret">${svg('caret')}</span>
       </button>
-      <div class="folder-panel"${isOpen ? '' : ' hidden'} data-panel="${f.id}">${inner}</div>`;
+      ${isOpen ? `<div class="folder-panel">${kids.length ? `<div class="cards">${kids.map(tile).join('')}</div>` : '<p class="hint">Cartella vuota.</p>'}</div>` : ''}`;
   }
 
-  // Tutte le categorie da mostrare, nell'ordine salvato in admin.
-  function catNames() {
-    const names = cats.map((c) => c.name);
-    for (const s of all) {
-      const c = catOf(s);
-      if (c && !names.includes(c)) names.push(c);
-    }
-    return names;
-  }
-
-  // Mattonelle di una (posizione, categoria): indirizzi e cartelle, in ordine.
-  function group(loc, catKey, m, q) {
-    const nodes = all.filter((s) => s.parent_id === null && s.location === loc && catOf(s) === catKey);
-    let cards = '';
+  // Mattonelle di una (posizione, categoria), nell'ordine salvato.
+  function group(loc, cat, q) {
+    let html = '';
     let count = 0;
-    for (const node of nodes) {
+    for (const node of all) {
+      if (node.parent_id !== null || node.location !== loc || catOf(node) !== cat) continue;
       if (node.kind === 'folder') {
-        const kids = childrenOf(node.id);
-        const selfMatch = m(node);
-        const vis = selfMatch ? kids : kids.filter(m);
-        if (q && !selfMatch && vis.length === 0) continue;
-        // in ricerca la cartella si apre da sola per mostrare i risultati dentro
-        cards += folderCard(node, vis, !!q && vis.length > 0);
-        count += vis.length;
-      } else {
-        if (!m(node)) continue;
-        cards += card(node);
+        const self = matches(node, q);
+        const kids = childrenOf(node.id).filter((k) => self || matches(k, q));
+        if (!self && !kids.length) continue;
+        html += folder(node, kids, !!q && kids.length > 0);   // in ricerca si apre da sola
+        count += kids.length;
+      } else if (matches(node, q)) {
+        html += tile(node);
         count += 1;
       }
     }
-    return { cards, count };
+    return { html, count };
   }
 
-  // Raggruppa per categoria; le voci senza categoria vanno in coda sotto "Altri".
-  function column(loc, m, q) {
-    const html = [];
+  function column(loc, names, q) {
+    let html = '';
     let count = 0;
-    for (const cat of catNames()) {
-      const g = group(loc, cat, m, q);
-      if (!g.cards) continue;
-      html.push(`<div class="group-title">${esc(cat)}</div>`);
-      html.push(`<div class="cards">${g.cards}</div>`);
+    for (const cat of [...names, '']) {
+      if (category !== null && cat !== category) continue;
+      const g = group(loc, cat, q);
+      if (!g.html) continue;
+      const title = cat || (html || category !== null ? 'Senza categoria' : '');
+      html += `${title ? `<h3 class="group-title">${esc(title)}</h3>` : ''}<div class="cards">${g.html}</div>`;
       count += g.count;
     }
-    const rest = group(loc, '', m, q);
-    if (rest.cards) {
-      if (html.length) html.push('<div class="group-title muted-title">Altri</div>');
-      html.push(`<div class="cards">${rest.cards}</div>`);
-      count += rest.count;
-    }
-    return { html: html.join(''), count };
+    $(`#col-${loc}`).innerHTML = html;
+    $(`#count-${loc}`).textContent = count;
+    $(`#sec-${loc}`).hidden = !html;
+    return !!html;
   }
 
-  // Favicon non caricata -> ripiego sull'emoji (l'evento 'error' non fa bubbling).
-  document.addEventListener('error', (e) => {
-    const img = e.target;
-    if (img.tagName === 'IMG' && img.classList.contains('favicon')) {
-      img.replaceWith(document.createTextNode(img.dataset.fallback || ''));
+  function renderCats(names) {
+    const items = [[null, 'Tutti', links().length]];
+    for (const name of [...names, '']) {
+      const n = links().filter((s) => catOf(s) === name).length;
+      if (n) items.push([name, name || 'Senza categoria', n]);
     }
-  }, true);
+    if (!items.some(([key]) => key === category)) category = null;
+    const html = items.length < 3 ? '' : items.map(([key, label, n]) =>
+      `<button type="button" data-cat="${key === null ? '*' : `=${esc(key)}`}" aria-pressed="${key === category}"><span>${esc(label)}</span> <small>${n}</small></button>`).join('');
+    document.querySelectorAll('.js-cats').forEach((box) => { box.innerHTML = html; });
+  }
+
+  function renderVerdict() {
+    const seen = links().filter((s) => status[s.id]);
+    const bad = seen.filter(isBad);
+    const total = plural(links().length, 'servizio', 'servizi');
+    $('#verdict').textContent = !checked || !seen.length ? total[0].toUpperCase() + total.slice(1)
+      : !bad.length ? 'Tutto risponde'
+        : bad.length === 1 ? `${bad[0].name} non va` : `${bad.length} servizi non vanno`;
+    $('#lead').textContent = checked && seen.length
+      ? `${plural(seen.length, 'servizio controllato', 'servizi controllati')} alle ${new Date(Math.max(...seen.map((s) => status[s.id].checked_at)) * 1000).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
+      : '';
+    $('#issues').innerHTML = bad.map((s) =>
+      `<li class="${status[s.id].state === 'down' ? 'is-crit' : ''}"><a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.name)}: ${esc(stateText(status[s.id]))}</a></li>`).join('');
+  }
 
   function render() {
-    const q = els.search.value.trim().toLowerCase();
-    const m = (s) =>
-      !q ||
-      (s.name && s.name.toLowerCase().includes(q)) ||
-      (s.description && s.description.toLowerCase().includes(q)) ||
-      (s.category && s.category.toLowerCase().includes(q)) ||
-      (s.ip && s.ip.toLowerCase().includes(q)) ||
-      (s.url && s.url.toLowerCase().includes(q));
+    const q = search.value.trim().toLowerCase();
+    const names = categoryNames(cats, all);
+    renderCats(names);
 
-    const internal = column('internal', m, q);
-    const external = column('external', m, q);
+    const pinned = q || category !== null ? [] : links().filter((s) => s.is_pinned);
+    $('#pinned').hidden = !pinned.length;
+    $('#pinned-cards').innerHTML = pinned.map(tile).join('');
 
-    els.internal.innerHTML = internal.html;
-    els.external.innerHTML = external.html;
-    els.countInt.textContent = internal.count;
-    els.countExt.textContent = external.count;
-    els.emptyInt.hidden = internal.count > 0;
-    els.emptyExt.hidden = external.count > 0;
-    els.noRes.hidden = !(q && internal.count === 0 && external.count === 0);
+    const shown = ['internal', 'external'].map((loc) => column(loc, names, q)).filter(Boolean).length;
+    $('#board').classList.toggle('is-single', shown === 1);
+    $('#empty').hidden = shown > 0;
+    $('#empty').textContent = q ? `Nessun servizio corrisponde a "${search.value.trim()}".`
+      : 'Ancora nessun servizio. Si aggiungono dalla pagina Gestione.';
+
+    const first = q && $('#board .tile[data-id]');
+    if (first) first.classList.add('is-first');
+    $('#search-hint').hidden = !first;
+    renderVerdict();
   }
 
-  async function load() {
-    try {
-      const res = await fetch('api/services.php');
-      const data = await res.json();
-      all = data.services || [];
-      cats = data.categories || [];
-      isAdmin = !!data.admin;
-      render();
-    } catch (e) {
-      els.internal.innerHTML = '<p class="empty">Errore di caricamento.</p>';
-    }
-  }
-
-  // Clic su una cartella: apre/chiude (lo stato resta anche dopo la ricerca)
   document.addEventListener('click', (e) => {
-    const btn = e.target.closest('.tile-folder');
+    const cat = e.target.closest('[data-cat]');
+    if (cat) {
+      category = cat.dataset.cat === '*' ? null : cat.dataset.cat.slice(1);
+      const box = cat.parentElement;
+      const at = [...box.children].indexOf(cat);
+      render();
+      box.children[at]?.focus({ preventScroll: true });
+      return;
+    }
+    const btn = e.target.closest('[data-folder]');
     if (!btn) return;
     const id = Number(btn.dataset.folder);
-    if (open.has(id)) open.delete(id);
-    else open.add(id);
+    open.has(id) ? open.delete(id) : open.add(id);
     render();
+    $(`[data-folder="${id}"]`)?.focus({ preventScroll: true });
   });
 
-  els.search.addEventListener('input', render);
-  // "/" mette il focus sulla ricerca
-  document.addEventListener('keydown', (e) => {
-    if (e.key === '/' && document.activeElement !== els.search) {
-      e.preventDefault();
-      els.search.focus();
+  search.addEventListener('input', render);
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('.tile.is-first a')?.click();
+    if (e.key === 'Escape') { search.value = ''; render(); }
+  });
+
+  (async () => {
+    try {
+      const data = await api('api/services.php');
+      all = data.services;
+      cats = data.categories;
+      render();
+      if (!data.checks) return;
+      watchStatus((r) => {
+        checked = !!r?.enabled;
+        status = r?.status || {};
+        render();
+      });
+    } catch (err) {
+      $('#board').hidden = true;
+      $('#empty').hidden = false;
+      $('#empty').textContent = err.message;
     }
-  });
-
-  load();
+  })();
 })();

@@ -8,7 +8,7 @@ if (!is_setup_done()) {
     exit;
 }
 if (is_admin()) {
-    header('Location: admin.php');
+    header('Location: index.php');
     exit;
 }
 
@@ -18,19 +18,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_check($_POST['csrf'] ?? null)) {
         $error = 'Sessione scaduta, riprova.';
     } else {
-        $pass = (string)($_POST['password'] ?? '');
-        $hash = setting_get('admin_password') ?? '';
-        if ($hash !== '' && password_verify($pass, $hash)) {
-            $_SESSION['is_admin'] = true;
-            session_regenerate_id(true);
-            header('Location: admin.php');
+        // Al massimo 10 errori in 5 minuti dallo stesso indirizzo.
+        $addr = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        db()->exec('DELETE FROM login_attempts WHERE at < NOW() - INTERVAL 5 MINUTE');
+        $stmt = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE addr = ?');
+        $stmt->execute([$addr]);
+
+        if ((int)$stmt->fetchColumn() >= 10) {
+            http_response_code(429);
+            $error = 'Troppi tentativi. Riprova tra 5 minuti.';
+        } elseif (password_verify((string)($_POST['password'] ?? ''), setting_get('admin_password') ?? '')) {
+            db()->prepare('DELETE FROM login_attempts WHERE addr = ?')->execute([$addr]);
+            admin_login();
+            header('Location: index.php');
             exit;
+        } else {
+            db()->prepare('INSERT INTO login_attempts (addr) VALUES (?)')->execute([$addr]);
+            $error = 'Password errata.';
         }
-        $error = 'Password errata.';
-        usleep(400000); // piccolo ritardo anti brute-force
     }
 }
 
 $mode  = 'login';
-$title = 'Accesso amministratore';
+$title = 'Accesso';
 require __DIR__ . '/lib/auth_form.php';

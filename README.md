@@ -1,119 +1,85 @@
 # HomeLab · Address Manager
 
-Pannello leggero per raccogliere e cercare tutti i tuoi servizi (interni ed esterni).
-Vista pubblica a due colonne + pannello admin protetto da password (hash **bcrypt**).
-Stack: **PHP 8.2** (backend) · **MariaDB** · **JS/HTML/CSS vanilla** (nessun framework).
+**English** · [Italiano](README.it.md)
 
-## Avvio rapido
+One page for every service in your homelab: what it is, where it lives and whether it responds.
+
+![Services view](docs/screenshots/view.png)
+
+PHP 8.4, MariaDB and framework-free JavaScript. Nothing to install besides two containers.
+The user interface is in Italian.
+
+## Features
+
+- **View**: internal and external services grouped by category, with search (`/` to focus, Enter opens the first result), filters, pinned services and one-click address copy.
+- **Status**: the server contacts each address at most once a minute, while a page is open, and flags services that do not respond or return a 5xx error.
+- **Management**: drag addresses between categories and folders, on phones too. The form warns you when an address is already in use.
+- **Hosts and ports**: which ports are taken on each machine.
+- **Private items**: visible only after signing in. Filtering happens on the server, so visitors never receive even their names.
+- **Import and export**: pick single addresses, folders, categories or everything. JSON keeps every field; HTML exchanges bookmarks with any browser.
+- Light and dark themes.
+
+![Hosts and ports](docs/screenshots/hosts.png)
+
+## Installation
+
+You need Docker with the Compose plugin.
 
 ```bash
-cp .env.example .env      # cambia le password!
+git clone https://github.com/Andrea52-jimny/HomeLab-AddressManager.git
+cd HomeLab-AddressManager
+cp .env.example .env      # change both passwords
 docker compose up -d --build
 ```
 
-Apri **http://SERVER:8052**
+Open `http://SERVER:8052` and set the password **right away**: until you do, anyone who opens the page can set it.
+Change the port with `WEB_PORT` in `.env`.
 
-- **Primo avvio**: ti verrà chiesto di creare la password amministratore.
-- **Vista** (`/`): pubblica, servizi interni a sinistra, esterni a destra, con ricerca live (tasto `/`).
-- **Admin** (`/admin.php`): aggiungi / modifica / elimina servizi. Icona 🔒 in alto a destra.
-
-## Campi di un servizio
-
-| Campo | Note |
-|------|------|
-| Nome | obbligatorio, diventa il link cliccabile |
-| Descrizione | cosa apre il link |
-| Cartella | opzionale: mette l'indirizzo dentro una cartella espandibile |
-| IP + Porta | per risorse interne (schema http/https selezionabile) |
-| URL | alternativa a IP/porta, per risorse esterne |
-| Posizione | toggle manuale Interno / Esterno |
-| Categoria | scelta dall'elenco delle categorie salvate (o nuova, che resta salvata) |
-| Visibilità | Pubblico oppure 🔒 Solo admin |
-| Icona | emoji opzionale (o URL icona / favicon automatica) |
-
-Nella vista i servizi sono raggruppati per **categoria** dentro ciascuna colonna;
-le voci senza categoria finiscono in fondo sotto "Altri".
-Dal pannello admin puoi **trascinare le mattonelle** tra le griglie per riordinarle e
-per cambiarne categoria, posizione e cartella: l'ordine viene salvato (`sort_order`)
-ed è condiviso con la vista.
-
-Il link viene costruito così: se c'è un **URL** usa quello, altrimenti `schema://IP:porta`.
-
-## Cartelle di indirizzi
-
-Dall'admin, **📁 Cartella** crea un contenitore. Una cartella ha nome, icona, categoria,
-posizione e visibilità come un indirizzo normale, ma nessun indirizzo proprio.
-
-- Nella **vista** la cartella è una mattonella: un clic la apre e mostra dentro i suoi
-  indirizzi, un altro clic la richiude. Cercando, le cartelle che contengono un
-  risultato si aprono da sole.
-- Nell'**admin** ogni cartella ha una griglia interna: trascinaci dentro gli indirizzi
-  (o scegli la cartella dal form). Gli indirizzi in una cartella **ereditano** categoria
-  e posizione della cartella.
-- Le cartelle non si annidano (un solo livello).
-- Eliminando una cartella **gli indirizzi non vengono cancellati**: tornano nella griglia.
-
-## Categorie salvate
-
-Le categorie vivono nella tabella `categories`: restano disponibili anche quando nessun
-servizio le usa, così **non vanno riscritte a mano** ogni volta. Nel form si scelgono da
-elenco; "➕ Nuova categoria…" ne crea una che resta salvata.
-
-Il bottone **🏷 Categorie** nell'admin apre il gestore: aggiungi, rinomina (i servizi
-seguono il nuovo nome), riordina (l'ordine è quello della vista) ed elimina
-(i servizi restano, in "Senza categoria").
-
-## Elementi privati
-
-Visibilità **🔒 Solo admin**: l'elemento non compare nella vista pubblica. Il filtro è
-lato server (`api/services.php`), quindi gli elementi privati non vengono nemmeno
-inviati al browser di chi non ha fatto login. Una cartella privata nasconde anche tutto
-il suo contenuto. Da admin loggato gli elementi privati si vedono, con un badge 🔒.
-
-## Aggiornamento / migrazioni
-
-Lo schema si aggiorna da solo: `ensure_schema()` in `src/lib/config.php` applica le
-migrazioni incrementali a ogni avvio, **senza toccare i dati esistenti** (nessun volume
-da ricreare). Basta aggiornare i file e ricaricare la pagina.
+## Upgrading
 
 ```bash
+docker exec homelab_db sh -c 'exec mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE"' > backup.sql
 git pull
-docker compose restart web      # o up -d --build se cambia il Dockerfile
+docker compose up -d --build
 ```
 
-Versione schema corrente: **4** (`settings.schema_version`).
+The database schema upgrades itself on the first page load, only by adding columns and tables.
 
-| Versione | Cosa aggiunge |
-|---|---|
-| 2 | tabella `services` + `category` |
-| 3 | `icon_url` (favicon personalizzata) |
-| 4 | tabella `categories`, cartelle (`kind`, `parent_id`), elementi privati (`is_private`) |
+## How it works
 
-## Sicurezza
+- If an item has a **URL**, that is the link; otherwise it is `scheme://IP:port`.
+- Addresses inside a **folder** inherit its category and position. Deleting a folder keeps its addresses. Folders do not nest.
+- **Categories** are kept even when empty. Deleting one moves its addresses to "Senza categoria" (no category).
+- **Status checks** run from the container, so a service only your PC can reach is reported as down. Anything that answers counts as up, including login pages and self-signed certificates.
+- **Icons** are, in order: emoji, custom image, the service's `/favicon.ico`. When an external site has none, the browser asks Google's favicon service, which therefore receives that domain. Pick an emoji to avoid it.
+- **Importing** adds what is missing and never changes or deletes anything. From browser bookmarks, first-level folders become categories and the ones inside them become folders.
 
-- Password admin salvata come hash **bcrypt** (`password_hash`), mai in chiaro.
-- Query con **prepared statements** (PDO), protezione **CSRF** sulle scritture.
-- Solo l'admin può creare/modificare/eliminare; la vista è in sola lettura.
-- Gli elementi 🔒 privati sono filtrati lato server, non nascosti via CSS/JS.
-- Cambia le password in `.env` e tieni il pannello dietro il tunnel Cloudflare / rete privata.
+## Security
 
-## Usarlo come pagina "Nuova scheda"
+- **The view is public by default**: anyone who can reach the page sees the names and addresses of non-private services. If you expose it to the Internet, turn on "Chiedi la password anche per la vista" under Sistema, or protect it upstream.
+- The password is stored as a bcrypt hash. Writes require a session and a CSRF token, and queries use prepared statements.
+- Sign-in stops after 10 wrong passwords in 5 minutes from the same address. Behind a proxy all visitors share one address.
+- The app speaks plain HTTP: outside your LAN, put it behind an HTTPS proxy or a VPN.
+- Exported files include private addresses.
 
-Esponi `http://SERVER:8052` con il tuo tunnel **Cloudflare** e imposta l'URL risultante
-come homepage / new tab nel browser. La vista è pubblica, quindi si apre senza login.
+**Forgot the password?** This removes it and the app asks for a new one, leaving your addresses untouched:
 
-## Struttura
+```bash
+docker exec homelab_db sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE" -e "DELETE FROM settings WHERE name=\"admin_password\""'
+```
+
+## Layout
 
 ```
-docker-compose.yml     stack web (8052) + db
-docker/Dockerfile      php:8.2-apache + pdo_mysql
-db/init.sql            schema (settings, categories, services)
-src/
-  index.php            vista pubblica (2 colonne + ricerca + cartelle)
-  admin.php            pannello admin
-  setup.php login.php logout.php
-  api/services.php     API REST servizi/cartelle (GET pubblico, POST admin)
-  api/categories.php   API REST categorie (GET pubblico, POST admin)
-  lib/                 config PDO, migrazioni, helper, form auth
-  assets/              css + js
+docker-compose.yml     web and database
+db/init.sql            initial schema
+src/*.php              pages
+src/api/               services, categories, status, settings, backup
+src/lib/               database and migrations, address rules, status checks, layout
+src/assets/            css, js, font, images
+tests/run.php          tests that need no database: php tests/run.php
 ```
+
+## License
+
+[MIT](LICENSE). The Archivo font is distributed under the [SIL Open Font License](src/assets/fonts/OFL.txt).

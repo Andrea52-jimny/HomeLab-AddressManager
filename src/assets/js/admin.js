@@ -1,48 +1,20 @@
+'use strict';
 (() => {
-  'use strict';
-  const CSRF = document.querySelector('meta[name="csrf"]').content;
-  let all = [];        // servizi + cartelle
+  let all = [];        // indirizzi + cartelle
   let cats = [];       // categorie salvate [{id, name, sort_order}]
 
-  const $ = (id) => document.getElementById(id);
-  const modal = $('modal');
-  const form = $('svc-form');
-  const board = $('board');
-  const formError = $('form-error');
-  const catModal = $('cat-modal');
-  const catNew = $('cat-new');
+  const board = $('#board');
+  const dialog = $('#svc-dialog');
+  const form = $('#svc-form');
+  const f = form.elements;
+  const catDialog = $('#cat-dialog');
+  const catNew = $('#cat-new');
+  const SERVICES = 'api/services.php';
 
-  const LOCS = [['internal', '🖥️ Interni'], ['external', '🌐 Esterni']];
+  const LOCS = [['internal', 'Interni', 'host'], ['external', 'Esterni', 'globe']];
   const NEW_CAT = '__new__';   // voce "nuova categoria" nella select
-
-  // Ricava l'URL della favicon di un servizio.
-  //  - icon_url manuale: ha la precedenza
-  //  - servizio interno (IP privato / host senza dominio): favicon.ico diretta
-  //    (la scarica il browser dell'utente, che è nella stessa rete)
-  //  - servizio esterno (dominio pubblico): servizio favicon di Google
-  function faviconUrl(s) {
-    if (s.icon_url) return s.icon_url;
-    let u;
-    try { u = new URL(s.link); } catch (e) { return null; }
-    if (!/^https?:$/.test(u.protocol)) return null;
-    const host = u.hostname;
-    const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
-    const isLocal = isIp || !host.includes('.') ||
-      /\.(local|lan|home|internal)$/i.test(host);
-    if (isLocal) return u.origin + '/favicon.ico';
-    return 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(host) + '&sz=64';
-  }
-
-  const ICON_EDIT =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
-  const ICON_DEL =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' +
-    '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>';
-  const LOCK = '<span class="adm-lock" title="Visibile solo da admin">🔒</span>';
+  const childrenOf = (id) => all.filter((s) => s.parent_id === id);
+  const byId = (id) => all.find((s) => s.id === Number(id));
 
   // Emoji pronte all'uso, raggruppate per tema. Le keyword servono alla ricerca.
   const EMOJI_CATS = [
@@ -107,168 +79,100 @@
     ] },
   ];
 
-  const esc = (s) =>
-    String(s ?? '').replace(/[&<>"']/g, (c) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-  const catOf = (s) => (s.category || '').trim();
-  const childrenOf = (id) => all.filter((s) => s.parent_id === id);
-  const plural = (n) => (n === 1 ? '1 indirizzo' : n + ' indirizzi');
-
-  async function api(payload) {
-    const res = await fetch('api/services.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
-      body: JSON.stringify(payload),
-    });
-    return res.json();
-  }
-
-  async function catApi(payload) {
-    const res = await fetch('api/categories.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
-      body: JSON.stringify(payload),
-    });
-    return res.json();
-  }
-
   async function load() {
-    const res = await fetch('api/services.php');
-    const data = await res.json();
-    all = data.services || [];
-    cats = data.categories || [];
+    const data = await api(SERVICES);
+    all = data.services;
+    cats = data.categories;
     render();
-    if (!catModal.hidden) renderCats();
   }
 
-  // Tutte le categorie da mostrare: quelle salvate, più eventuali nomi
-  // ancora presenti sui servizi ma non in tabella (difesa).
-  function catNames() {
-    const names = cats.map((c) => c.name);
-    for (const s of all) {
-      const c = catOf(s);
-      if (c && !names.includes(c)) names.push(c);
+  // Esegue una modifica e ricarica; se fallisce la griglia torna com'è sul server.
+  async function run(payload, done) {
+    try {
+      await api(SERVICES, payload);
+      if (done) toast(done);
+    } catch (err) {
+      toast(err.message, 'error');
     }
-    return names;
+    try { await load(); } catch (err) { toast(err.message, 'error'); }
   }
 
-  function dest(s) {
-    if (s.url) return esc(s.link);
-    if (s.ip) return esc((s.scheme || 'http') + '://' + s.ip + (s.port ? ':' + s.port : ''));
-    return '—';
+  // ---- Griglie ----
+  function actions(s) {
+    const link = s.kind === 'link';
+    return `<span class="adm-acts">
+        <button type="button" class="icon-btn" data-edit="${s.id}" title="Modifica" aria-label="Modifica ${esc(s.name)}">${svg('edit')}</button>
+        <details class="menu"><summary class="icon-btn" title="Altro" aria-label="Altre azioni per ${esc(s.name)}">${svg('more')}</summary><div>
+          ${link ? `<button type="button" data-pin="${s.id}">${s.is_pinned ? "Togli dall'evidenza" : 'Metti in evidenza'}</button>
+          <button type="button" data-dup="${s.id}">Duplica</button>` : ''}
+          <button type="button" data-export="${s.id}">Esporta</button>
+          <button type="button" class="danger" data-del="${s.id}">Elimina</button>
+        </div></details>
+      </span>`;
   }
+  const marks = (s) => (s.is_pinned ? `<span class="lock" title="In evidenza">${svg('pin')}</span>` : '')
+    + (s.is_private ? `<span class="lock" title="Solo dopo l'accesso">${svg('lock')}</span>` : '');
 
-  function iconHtml(s, fallback) {
-    if (s.icon) return `<span class="adm-ico">${esc(s.icon)}</span>`;
-    const fav = s.kind === 'folder' ? null : faviconUrl(s);
-    return fav
-      ? `<img class="adm-ico adm-ico-logo favicon" src="${esc(fav)}" alt="" loading="lazy" data-fallback="${fallback}">`
-      : `<span class="adm-ico">${fallback}</span>`;
-  }
-
-  function itemCard(s, dragEnabled) {
-    // Emoji personalizzata se presente, altrimenti la favicon del servizio;
-    // se la favicon non carica, il fallback è l'emoji per tipo (gestito on-error).
-    const fb = s.location === 'external' ? '🌐' : '🖥️';
-    return `
-      <div class="adm-item" data-id="${s.id}" data-drag="${dragEnabled ? 1 : 0}" title="${esc(dest(s))}">
-        <span class="adm-grip">⠿</span>
-        ${iconHtml(s, fb)}
-        <span class="adm-info">
-          <span class="adm-name">${esc(s.name)}</span>
-          <a class="adm-dest" href="${esc(s.link)}" target="_blank" rel="noopener">${dest(s)}</a>
-        </span>
-        ${s.is_private ? LOCK : ''}
-        <span class="adm-acts">
-          <button class="icon-btn" data-edit="${s.id}" title="Modifica" aria-label="Modifica">${ICON_EDIT}</button>
-          <button class="icon-btn danger" data-del="${s.id}" title="Elimina" aria-label="Elimina">${ICON_DEL}</button>
-        </span>
+  function itemCard(s, canDrag) {
+    return `<div class="adm-item" data-id="${s.id}" data-drag="${canDrag ? 1 : 0}">
+        <span class="adm-grip">${svg('grip')}</span>
+        ${serviceIcon(s)}
+        <span class="tile-text"><b>${esc(s.name)}${marks(s)}</b>
+          <small><a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(shortAddress(s))}</a></small></span>
+        ${actions(s)}
       </div>`;
   }
 
   // Cartella: intestazione trascinabile + griglia interna che accetta indirizzi.
-  function folderBlock(f, kids, dragEnabled) {
-    const cards = kids.map((k) => itemCard(k, dragEnabled)).join('');
-    return `
-      <div class="adm-folder" data-id="${f.id}" data-drag="${dragEnabled ? 1 : 0}">
+  function folderBlock(s, kids, canDrag) {
+    return `<div class="adm-folder" data-id="${s.id}" data-drag="${canDrag ? 1 : 0}">
         <div class="adm-fold-head">
-          <span class="adm-grip">⠿</span>
-          ${iconHtml(f, '📁')}
-          <span class="adm-info">
-            <span class="adm-name">${esc(f.name)}</span>
-            <span class="adm-fold-sub">Cartella · ${plural(kids.length)}</span>
-          </span>
-          ${f.is_private ? LOCK : ''}
-          <span class="adm-acts">
-            <button class="icon-btn" data-edit="${f.id}" title="Modifica" aria-label="Modifica">${ICON_EDIT}</button>
-            <button class="icon-btn danger" data-del="${f.id}" title="Elimina" aria-label="Elimina">${ICON_DEL}</button>
-          </span>
+          <span class="adm-grip">${svg('grip')}</span>
+          ${serviceIcon(s)}
+          <span class="tile-text"><b>${esc(s.name)}${marks(s)}</b><small>${plural(kids.length, 'indirizzo', 'indirizzi')}</small></span>
+          ${actions(s)}
         </div>
-        <div class="adm-grid adm-grid-nested" data-loc="${f.location}" data-cat="${esc(catOf(f))}" data-parent="${f.id}">
-          ${cards || '<div class="adm-drop">Trascina qui gli indirizzi</div>'}
+        <div class="adm-grid adm-grid-nested" data-loc="${s.location}" data-cat="${esc(catOf(s))}" data-parent="${s.id}">
+          ${kids.map((k) => itemCard(k, canDrag)).join('') || '<div class="adm-drop">Trascina qui gli indirizzi</div>'}
         </div>
       </div>`;
   }
 
-  function matcher(q) {
-    if (!q) return () => true;
-    return (s) => [s.name, s.description, s.category, s.ip, s.url]
-      .some((v) => v && String(v).toLowerCase().includes(q));
-  }
-
   // Una griglia = (posizione, categoria). Contiene indirizzi e cartelle.
-  function catSection(loc, catKey, catLabel, muted, m, q, dragEnabled) {
-    const nodes = all.filter((s) => s.parent_id === null && s.location === loc && catOf(s) === catKey);
+  function section(loc, cat, q) {
     let cards = '';
     let count = 0;
-
-    for (const node of nodes) {
+    for (const node of all) {
+      if (node.parent_id !== null || node.location !== loc || catOf(node) !== cat) continue;
       if (node.kind === 'folder') {
-        const kids = childrenOf(node.id);
-        const selfMatch = m(node);
-        const vis = selfMatch ? kids : kids.filter(m);
-        if (q && !selfMatch && vis.length === 0) continue;
-        cards += folderBlock(node, vis, dragEnabled);
-        count += vis.length;
-      } else {
-        if (!m(node)) continue;
-        cards += itemCard(node, dragEnabled);
+        const self = matches(node, q);
+        const kids = childrenOf(node.id).filter((k) => self || matches(k, q));
+        if (!self && !kids.length) continue;
+        cards += folderBlock(node, kids, !q);
+        count += kids.length;
+      } else if (matches(node, q)) {
+        cards += itemCard(node, !q);
         count += 1;
       }
     }
-
     if (q && !cards) return '';   // in ricerca nascondi le griglie vuote
-    return `
-      <div class="adm-cat">
-        <div class="adm-cat-head ${muted ? 'muted' : ''}">${esc(catLabel)}<span class="adm-cat-n">${count}</span></div>
-        <div class="adm-grid" data-loc="${loc}" data-cat="${esc(catKey)}" data-parent="">
-          ${cards || '<div class="adm-drop">Trascina qui</div>'}
-        </div>
+    return `<h3 class="group-title">${esc(cat || 'Senza categoria')} <span class="count">${count}</span></h3>
+      <div class="adm-grid" data-loc="${loc}" data-cat="${esc(cat)}" data-parent="">
+        ${cards || '<div class="adm-drop">Trascina qui</div>'}
       </div>`;
   }
 
   function render() {
-    const q = $('filter').value.trim().toLowerCase();
-    const dragEnabled = !q;   // riordino/spostamento solo senza filtro attivo
-    const m = matcher(q);
-
-    let html = '';
-    for (const [loc, locLabel] of LOCS) {
-      let sections = '';
-      for (const cat of catNames()) {
-        sections += catSection(loc, cat, cat, false, m, q, dragEnabled);
-      }
-      // Bucket "senza categoria"
-      sections += catSection(loc, '', 'Senza categoria', true, m, q, dragEnabled);
-      html += `
-        <section class="adm-loc">
-          <h2 class="adm-loc-head"><span class="dot dot-${loc === 'external' ? 'ext' : 'int'}"></span> ${locLabel}</h2>
-          ${sections}
-        </section>`;
-    }
-    board.innerHTML = html;
-    $('empty').hidden = all.length > 0;
+    const q = $('#filter').value.trim().toLowerCase();   // con un filtro attivo non si trascina
+    const names = categoryNames(cats, all);
+    let found = false;
+    board.innerHTML = LOCS.map(([loc, label, ico]) => {
+      const html = [...names, ''].map((cat) => section(loc, cat, q)).join('');
+      found = found || !!html;
+      return html ? `<section><h2 class="col-title">${svg(ico)} ${label}</h2>${html}</section>` : '';
+    }).join('');
+    $('#empty').hidden = all.length > 0 && found;
+    $('#empty').textContent = all.length ? 'Nessun risultato.' : 'Ancora nessun indirizzo. Creane uno con "Nuovo indirizzo".';
   }
 
   // ---- Drag & drop tra griglie (sposta + cambia categoria/tipo/cartella) ----
@@ -384,10 +288,10 @@
 
   board.addEventListener('pointerdown', (e) => {
     if (e.button) return;                                  // solo tasto principale
-    if (e.target.closest('button, a')) return;             // azioni e link restano cliccabili
+    if (e.target.closest('button, a, .menu')) return;             // azioni e link restano cliccabili
     const node = e.target.closest('.adm-item, .adm-folder');
     if (!node || node.dataset.drag !== '1') return;
-    // Da touch si parte dalla maniglia ⠿, così la pagina resta scorrevole.
+    // Da touch si parte dalla maniglia, così la pagina resta scorrevole.
     if (e.pointerType === 'touch' && !e.target.closest('.adm-grip')) return;
     press = { node, x: e.clientX, y: e.clientY };
   });
@@ -412,8 +316,7 @@
     setTimeout(() => { justDragged = false; }, 0);
     const items = currentItems();
     dragClean();
-    await api({ action: 'reorder', items });
-    await load();
+    await run({ action: 'reorder', items });
   });
 
   window.addEventListener('pointercancel', () => {
@@ -427,342 +330,278 @@
     }
   });
 
-  // ---- Form ----
-  // Opzioni della select categoria (le categorie salvate: niente da riscrivere)
-  function fillCatOptions(selected) {
-    const sel = form.category;
-    const names = catNames();
-    let html = '<option value="">— Senza categoria —</option>';
-    for (const n of names) html += `<option value="${esc(n)}">${esc(n)}</option>`;
-    if (selected && !names.includes(selected)) {
-      html += `<option value="${esc(selected)}">${esc(selected)}</option>`;
-    }
-    html += `<option value="${NEW_CAT}">➕ Nuova categoria…</option>`;
-    sel.innerHTML = html;
-    sel.value = selected || '';
+  // ---- Modulo indirizzo / cartella ----
+  function showError(root, message) {
+    const el = $('.form-error', root);
+    el.textContent = message || '';
+    el.hidden = !message;
+  }
+
+  function fillCategories(selected) {
+    f.category.innerHTML = '<option value="">Senza categoria</option>'
+      + categoryNames(cats, all).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
+      + `<option value="${NEW_CAT}">Nuova categoria…</option>`;
+    f.category.value = selected || '';
     catNew.hidden = true;
     catNew.value = '';
   }
 
-  function setCategory(value) {
-    fillCatOptions((value || '').trim());
+  function fillFolders(selected) {
+    const folders = all.filter((s) => s.kind === 'folder');
+    f.parent_id.innerHTML = '<option value="">Nessuna</option>'
+      + folders.map((s) => `<option value="${s.id}">${esc([s.name, catOf(s)].filter(Boolean).join(' · '))}</option>`).join('');
+    f.parent_id.value = selected || '';
+    $('#fld-folder').hidden = f.kind.value === 'folder' || !folders.length;
   }
 
-  // Opzioni della select cartella (tutte le cartelle, tranne se stessa)
-  function fillFolderOptions(excludeId) {
-    const sel = form.parent_id;
-    let html = '<option value="">— Nessuna (in griglia) —</option>';
-    for (const f of all.filter((s) => s.kind === 'folder' && s.id !== excludeId)) {
-      const where = f.location === 'external' ? '🌐' : '🖥️';
-      const cat = catOf(f) ? ' · ' + catOf(f) : '';
-      html += `<option value="${f.id}">📁 ${esc(f.name)} (${where}${esc(cat)})</option>`;
-    }
-    sel.innerHTML = html;
-  }
-
-  // Mostra/nasconde i campi in base al tipo (indirizzo o cartella)
-  function applyKind(kind) {
-    const isFolder = kind === 'folder';
+  // Mostra solo i campi che servono per il tipo e il modo scelti.
+  function syncForm() {
+    const isFolder = f.kind.value === 'folder';
     form.querySelectorAll('.fld-addr').forEach((el) => { el.hidden = isFolder; });
-    $('fld-folder').hidden = isFolder;
-  }
-
-  // Dentro una cartella, categoria e posizione le decide la cartella.
-  function applyParent() {
-    const inFolder = form.kind.value !== 'folder' && !!form.parent_id.value;
-    const folder = inFolder ? all.find((s) => s.id === Number(form.parent_id.value)) : null;
-    if (folder) {
-      setCategory(catOf(folder));
-      const radio = form.querySelector(`input[name="location"][value="${folder.location}"]`);
-      if (radio) radio.checked = true;
+    if (!isFolder) {
+      $('#fld-ip').hidden = f.mode.value !== 'ip';
+      $('#fld-url').hidden = f.mode.value !== 'url';
     }
-    form.category.disabled = inFolder;
-    catNew.disabled = inFolder;
-    form.querySelectorAll('input[name="location"]').forEach((r) => { r.disabled = inFolder; });
-    $('fld-cat').classList.toggle('is-locked', inFolder);
-    $('fld-loc').classList.toggle('is-locked', inFolder);
-    $('inherit-hint').hidden = !inFolder;
+    // Dentro una cartella, categoria e posizione le decide la cartella.
+    const inFolder = !isFolder && !!f.parent_id.value;
+    $('#fld-place').hidden = inFolder;
+    $('#inherit-hint').hidden = !inFolder;
+    syncDuplicate();
   }
 
-  function openModal(svc, kind) {
-    const k = svc ? (svc.kind || 'link') : (kind || 'link');
-    formError.hidden = true;
+  function formLink() {
+    if (f.kind.value === 'folder') return null;
+    if (f.mode.value === 'url') {
+      const url = f.url.value.trim();
+      return url && (/^https?:\/\//i.test(url) ? url : `http://${url}`);
+    }
+    return f.ip.value.trim() && `${f.scheme.value}://${f.ip.value.trim()}${f.port.value ? `:${f.port.value}` : ''}`;
+  }
+
+  // Avvisa se un altro servizio usa già lo stesso indirizzo; salvare resta possibile.
+  function syncDuplicate() {
+    const link = formLink();
+    const key = link && addressKey(link);
+    const twin = key && all.find((s) => s.kind === 'link' && s.id !== Number(f.id.value) && addressKey(s.link) === key);
+    $('#dup-note').hidden = !twin;
+    $('#dup-note').textContent = twin ? `Questo indirizzo è già usato da ${twin.name}.` : '';
+  }
+
+  function openForm(svc, kind = 'link', title = '') {
+    const s = svc || { kind, location: 'internal', scheme: 'http', check_status: true };
     form.reset();
-    form.kind.value = k;
-    $('modal-title').textContent = svc
-      ? (k === 'folder' ? 'Modifica cartella' : 'Modifica indirizzo')
-      : (k === 'folder' ? 'Nuova cartella' : 'Nuovo indirizzo');
-    form.id.value = svc ? svc.id : '';
-
-    fillFolderOptions(svc ? svc.id : 0);
-    setCategory(svc ? svc.category : '');   // la categoria resta anche in modifica
-
-    if (svc) {
-      form.name.value = svc.name || '';
-      form.description.value = svc.description || '';
-      form.ip.value = svc.ip || '';
-      form.port.value = svc.port ?? '';
-      form.url.value = svc.url || '';
-      form.icon.value = svc.icon || '';
-      form.icon_url.value = svc.icon_url || '';
-      form.scheme.value = svc.scheme || 'http';
-      form.parent_id.value = svc.parent_id ? String(svc.parent_id) : '';
-      const loc = form.querySelector(`input[name="location"][value="${svc.location}"]`);
-      if (loc) loc.checked = true;
-      const priv = form.querySelector(`input[name="is_private"][value="${svc.is_private ? '1' : '0'}"]`);
-      if (priv) priv.checked = true;
-    } else {
-      form.parent_id.value = '';
-    }
-
-    applyKind(k);
-    applyParent();
-
-    // Sincronizza il selettore emoji e chiudine il popover
-    emojiPop.hidden = true;
-    emojiSearch.value = '';
+    showError(form);
+    $('#svc-title').textContent = title
+      || `${svc ? 'Modifica' : kind === 'folder' ? 'Nuova' : 'Nuovo'} ${s.kind === 'folder' ? 'cartella' : 'indirizzo'}`;
+    for (const key of ['id', 'kind', 'name', 'description', 'ip', 'port', 'url', 'icon', 'icon_url']) f[key].value = s[key] ?? '';
+    f.scheme.value = s.scheme;
+    f.location.value = s.location;
+    f.mode.value = s.url ? 'url' : 'ip';
+    for (const key of ['is_private', 'is_pinned', 'check_status']) f[key].checked = !!s[key];
+    fillCategories(catOf(s));
+    fillFolders(s.parent_id);
+    closeEmoji();
     syncEmoji();
-    modal.hidden = false;
-    modal.style.display = 'grid';
-    form.name.focus();
-  }
-  function closeModal() {
-    modal.hidden = true;
-    modal.style.display = 'none';
+    syncForm();
+    dialog.showModal();
+    f.name.focus();
   }
 
-  form.category.addEventListener('change', () => {
-    const isNew = form.category.value === NEW_CAT;
-    catNew.hidden = !isNew;
-    if (isNew) catNew.focus();
+  form.addEventListener('input', syncDuplicate);
+  form.addEventListener('change', (e) => {
+    if (e.target === f.category) {
+      catNew.hidden = f.category.value !== NEW_CAT;
+      if (!catNew.hidden) catNew.focus();
+    }
+    // Un URL di solito è esterno, un IP interno: vale solo per gli indirizzi nuovi.
+    if (e.target.name === 'mode' && !f.id.value) f.location.value = f.mode.value === 'url' ? 'external' : 'internal';
+    syncForm();
   });
-  form.parent_id.addEventListener('change', applyParent);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    formError.hidden = true;
-
-    let category = form.category.value;
-    if (category === NEW_CAT) category = catNew.value.trim();
-
-    const payload = {
-      action: form.id.value ? 'update' : 'create',
-      id: form.id.value,
-      kind: form.kind.value,
-      parent_id: form.kind.value === 'folder' ? '' : (form.parent_id.value || ''),
-      name: form.name.value.trim(),
-      description: form.description.value.trim(),
-      ip: form.ip.value.trim(),
-      port: form.port.value,
-      url: form.url.value.trim(),
-      scheme: form.scheme.value,
-      icon: form.icon.value,
-      icon_url: form.icon_url.value.trim(),
-      category,
-      location: form.location.value,
-      is_private: form.is_private.value,
-    };
-
-    const r = await api(payload);
-    if (r.error) {
-      formError.textContent = r.error;
-      formError.hidden = false;
-      return;
+    showError(form);
+    const byUrl = f.mode.value === 'url';
+    try {
+      await api(SERVICES, {
+        action: f.id.value ? 'update' : 'create',
+        id: f.id.value,
+        kind: f.kind.value,
+        parent_id: f.parent_id.value,
+        name: f.name.value,
+        description: f.description.value,
+        // L'URL ha la precedenza sul link, quindi con "IP e porta" va svuotato.
+        url: byUrl ? f.url.value : '',
+        ip: f.ip.value,
+        port: f.port.value,
+        scheme: f.scheme.value,
+        icon: f.icon.value,
+        icon_url: f.icon_url.value,
+        category: f.category.value === NEW_CAT ? catNew.value : f.category.value,
+        location: f.location.value,
+        is_private: f.is_private.checked ? 1 : 0,
+        is_pinned: f.is_pinned.checked ? 1 : 0,
+        check_status: f.check_status.checked ? 1 : 0,
+      });
+      dialog.close();
+      toast('Salvato');
+      await load();
+    } catch (err) {
+      if (dialog.open) showError(form, err.message);
+      else toast(err.message, 'error');
     }
-    closeModal();
-    load();
   });
 
-  // Favicon non caricata -> sostituisci con l'emoji di fallback.
-  // (l'evento 'error' delle <img> non fa bubbling: si cattura in fase di capture)
-  board.addEventListener('error', (e) => {
-    const img = e.target;
-    if (img.tagName === 'IMG' && img.classList.contains('favicon')) {
-      const span = document.createElement('span');
-      span.className = 'adm-ico';
-      span.textContent = img.dataset.fallback || '🖥️';
-      img.replaceWith(span);
-    }
-  }, true);
-
-  board.addEventListener('click', async (e) => {
+  board.addEventListener('click', (e) => {
     if (justDragged) return;   // il clic che chiude un trascinamento non apre nulla
-    const edit = e.target.closest('[data-edit]');
-    const del = e.target.closest('[data-del]');
-    if (edit) {
-      const s = all.find((x) => x.id == edit.dataset.edit);
-      openModal(s);
-    } else if (del) {
-      const s = all.find((x) => x.id == del.dataset.del);
-      if (!s) return;
-      const kids = s.kind === 'folder' ? childrenOf(s.id).length : 0;
-      const msg = s.kind === 'folder'
-        ? `Eliminare la cartella "${s.name}"?` +
-          (kids ? `\nI ${kids} indirizzi dentro non vengono cancellati: tornano nella griglia.` : '')
-        : `Eliminare "${s.name}"?`;
-      if (confirm(msg)) {
-        await api({ action: 'delete', id: s.id });
-        load();
-      }
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const { edit, pin, dup, del } = btn.dataset;
+    if (btn.dataset.export) transfer.open('export', btn.dataset.export);
+    btn.closest('.menu')?.removeAttribute('open');
+    if (edit) openForm(byId(edit));
+    if (dup) {
+      const s = byId(dup);
+      openForm({ ...s, id: '', name: `${s.name} (copia)` }, 'link', 'Duplica indirizzo');
+    }
+    if (pin) {
+      const s = byId(pin);
+      run({ action: 'pin', id: s.id, is_pinned: s.is_pinned ? 0 : 1 }, s.is_pinned ? "Tolto dall'evidenza" : 'Messo in evidenza');
+    }
+    if (del) {
+      const s = byId(del);
+      const kids = childrenOf(s.id).length;
+      ask(`Eliminare ${s.name}?`, kids ? `La cartella sparisce, ma ${kids === 1 ? "l'indirizzo dentro resta" : `i ${kids} indirizzi dentro restano`} nella griglia.` : 'Non si può annullare.',
+        () => run({ action: 'delete', id: s.id }, 'Eliminato'));
     }
   });
 
-  // ---- Gestione categorie ----
-  function renderCats() {
-    const box = $('cat-box');
-    if (!cats.length) {
-      box.innerHTML = '<p class="empty">Nessuna categoria salvata.</p>';
-      return;
-    }
-    box.innerHTML = cats.map((c, i) => {
-      const n = all.filter((s) => catOf(s) === c.name).length;
-      return `
-        <div class="cat-row" data-id="${c.id}">
-          <span class="cat-name">${esc(c.name)}</span>
-          <span class="adm-cat-n">${n}</span>
-          <span class="adm-acts">
-            <button class="icon-btn" data-up="${c.id}" ${i === 0 ? 'disabled' : ''} title="Sposta su" aria-label="Sposta su">▲</button>
-            <button class="icon-btn" data-down="${c.id}" ${i === cats.length - 1 ? 'disabled' : ''} title="Sposta giù" aria-label="Sposta giù">▼</button>
-            <button class="icon-btn" data-ren="${c.id}" title="Rinomina" aria-label="Rinomina">${ICON_EDIT}</button>
-            <button class="icon-btn danger" data-cdel="${c.id}" title="Elimina" aria-label="Elimina">${ICON_DEL}</button>
-          </span>
-        </div>`;
-    }).join('');
+  const delDialog = $('#del-dialog');
+  let onConfirm = null;
+  function ask(title, text, action) {
+    $('#del-title').textContent = title;
+    $('#del-text').textContent = text;
+    onConfirm = action;
+    delDialog.returnValue = '';
+    delDialog.showModal();
   }
+  delDialog.addEventListener('close', () => { if (delDialog.returnValue === 'ok') onConfirm(); });
 
-  function openCats() {
-    $('cat-error').hidden = true;
-    $('cat-add-name').value = '';
-    renderCats();
-    catModal.hidden = false;
-    catModal.style.display = 'grid';
-    $('cat-add-name').focus();
-  }
-  function closeCats() {
-    catModal.hidden = true;
-    catModal.style.display = 'none';
+  const transfer = transferDialog(() => ({ all, cats }), load);
+  $('#btn-transfer').addEventListener('click', () => transfer.open('export'));
+
+  // ---- Categorie ----
+  function renderCats() {
+    $('#cat-box').innerHTML = cats.map((c, i) => `<form class="row" data-id="${c.id}">
+        <input type="text" name="name" value="${esc(c.name)}" maxlength="80" required aria-label="Nome della categoria ${esc(c.name)}" autocomplete="off">
+        <span class="count">${all.filter((s) => catOf(s) === c.name && s.kind === 'link').length}</span>
+        <button type="button" class="icon-btn is-up" data-move="-1" ${i ? '' : 'disabled'} aria-label="Sposta su ${esc(c.name)}" title="Sposta su">${svg('caret')}</button>
+        <button type="button" class="icon-btn is-down" data-move="1" ${i < cats.length - 1 ? '' : 'disabled'} aria-label="Sposta giù ${esc(c.name)}" title="Sposta giù">${svg('caret')}</button>
+        <button type="button" class="icon-btn" data-remove aria-label="Elimina ${esc(c.name)}" title="Elimina">${svg('del')}</button>
+      </form>`).join('') || '<p class="empty">Nessuna categoria.</p>';
   }
 
   async function runCat(payload) {
-    const r = await catApi(payload);
-    if (r.error) {
-      $('cat-error').textContent = r.error;
-      $('cat-error').hidden = false;
+    showError(catDialog);
+    try {
+      await api('api/categories.php', payload);
+      await load();
+      renderCats();
+      return true;
+    } catch (err) {
+      renderCats();
+      showError(catDialog, err.message);
       return false;
     }
-    $('cat-error').hidden = true;
-    cats = r.categories || cats;
-    await load();          // ricarica servizi: le griglie seguono le categorie
-    renderCats();
-    return true;
   }
 
-  $('cat-add-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = $('cat-add-name').value.trim();
-    if (!name) return;
-    if (await runCat({ action: 'create', name })) $('cat-add-name').value = '';
-  });
-
-  $('cat-box').addEventListener('click', async (e) => {
+  const rename = (row) => {
+    const name = row.elements.name.value.trim();
+    const cat = cats.find((c) => c.id === Number(row.dataset.id));
+    if (cat && name && name !== cat.name) return runCat({ action: 'rename', id: cat.id, name });
+    if (cat) row.elements.name.value = cat.name;
+    return null;
+  };
+  $('#cat-box').addEventListener('change', (e) => rename(e.target.form));
+  $('#cat-box').addEventListener('submit', (e) => { e.preventDefault(); e.target.elements.name.blur(); });
+  $('#cat-box').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
+    const id = Number(btn.closest('.row').dataset.id);
     const ids = cats.map((c) => c.id);
-
-    if (btn.dataset.up || btn.dataset.down) {
-      const id = Number(btn.dataset.up || btn.dataset.down);
-      const i = ids.indexOf(id);
-      const j = btn.dataset.up ? i - 1 : i + 1;
-      if (i < 0 || j < 0 || j >= ids.length) return;
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-      await runCat({ action: 'reorder', ids });
-      return;
+    if (btn.dataset.move) {
+      const from = ids.indexOf(id);
+      const to = from + Number(btn.dataset.move);
+      [ids[from], ids[to]] = [ids[to], ids[from]];
+      runCat({ action: 'reorder', ids });
+    } else {
+      const cat = cats.find((c) => c.id === id);
+      const n = all.filter((s) => catOf(s) === cat.name).length;
+      ask(`Eliminare la categoria ${cat.name}?`, n ? 'Gli indirizzi restano, in "Senza categoria".' : 'È vuota.',
+        () => runCat({ action: 'delete', id }));
     }
-    if (btn.dataset.ren) {
-      const c = cats.find((x) => x.id === Number(btn.dataset.ren));
-      if (!c) return;
-      const name = prompt('Nuovo nome della categoria:', c.name);
-      if (name === null) return;
-      if (name.trim() === '' || name.trim() === c.name) return;
-      await runCat({ action: 'rename', id: c.id, name: name.trim() });
-      return;
-    }
-    if (btn.dataset.cdel) {
-      const c = cats.find((x) => x.id === Number(btn.dataset.cdel));
-      if (!c) return;
-      const n = all.filter((s) => catOf(s) === c.name).length;
-      const msg = `Eliminare la categoria "${c.name}"?` +
-        (n ? `\nI ${n} elementi che la usano restano, in "Senza categoria".` : '');
-      if (confirm(msg)) await runCat({ action: 'delete', id: c.id });
-    }
+  });
+  $('#cat-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = e.target.elements.name;
+    if (await runCat({ action: 'create', name: input.value.trim() })) input.value = '';
   });
 
   // ---- Selettore emoji ----
-  const emojiPop = $('emoji-pop');
-  const emojiGrid = $('emoji-grid');
-  const emojiSearch = $('emoji-search');
-  const emojiCurrent = $('emoji-current');
-  const emojiLabel = $('emoji-label');
+  const emojiPop = $('#emoji-pop');
+  const emojiSearch = $('#emoji-search');
 
-  function buildEmojiGrid(q) {
-    q = (q || '').trim().toLowerCase();
-    let html = '';
-    for (const cat of EMOJI_CATS) {
-      const items = cat.items.filter(([e, k]) => !q || k.includes(q) || e === q);
-      if (!items.length) continue;
-      html += `<div class="emoji-cat">${esc(cat.name)}</div><div class="emoji-row">`;
-      for (const [e, k] of items) {
-        const sel = form.icon.value === e ? ' selected' : '';
-        html += `<button type="button" class="emoji-item${sel}" data-emoji="${esc(e)}" title="${esc(k)}">${e}</button>`;
-      }
-      html += '</div>';
-    }
-    emojiGrid.innerHTML = html || '<div class="emoji-none">Nessuna emoji trovata</div>';
+  function renderEmoji() {
+    const q = emojiSearch.value.trim().toLowerCase();
+    $('#emoji-grid').innerHTML = EMOJI_CATS.map((cat) => {
+      const items = cat.items.filter(([emoji, words]) => !q || words.includes(q) || emoji === q);
+      return items.length ? `<p class="hint">${esc(cat.name)}</p><div>${items.map(([emoji, words]) =>
+        `<button type="button" data-emoji="${emoji}" title="${esc(words)}" aria-pressed="${f.icon.value === emoji}">${emoji}</button>`).join('')}</div>` : '';
+    }).join('') || '<p class="hint">Nessuna emoji trovata.</p>';
   }
-
   function syncEmoji() {
-    const v = form.icon.value;
-    const isFolder = form.kind.value === 'folder';
-    emojiCurrent.textContent = v || (isFolder ? '📁' : '🙂');
-    emojiCurrent.classList.toggle('is-empty', !v);
-    emojiLabel.textContent = v ? 'Emoji selezionata' : "Scegli un'emoji…";
+    $('#emoji-trigger').textContent = f.icon.value ? `${f.icon.value}  Cambia emoji` : "Scegli un'emoji";
+    $('#emoji-clear').hidden = !f.icon.value;
   }
-  function setIcon(v) { form.icon.value = v || ''; syncEmoji(); }
-  function openEmojiPop() { emojiPop.hidden = false; buildEmojiGrid(emojiSearch.value); emojiSearch.focus(); }
-  function closeEmojiPop() { emojiPop.hidden = true; }
+  function closeEmoji() {
+    emojiPop.hidden = true;
+    emojiSearch.value = '';
+    $('#emoji-trigger').setAttribute('aria-expanded', 'false');
+  }
+  function setEmoji(value) {
+    f.icon.value = value;
+    closeEmoji();
+    syncEmoji();
+  }
+  $('#emoji-trigger').addEventListener('click', () => {
+    if (!emojiPop.hidden) { closeEmoji(); return; }
+    renderEmoji();
+    emojiPop.hidden = false;
+    $('#emoji-trigger').setAttribute('aria-expanded', 'true');
+    emojiSearch.focus();
+  });
+  $('#emoji-clear').addEventListener('click', () => setEmoji(''));
+  emojiSearch.addEventListener('input', renderEmoji);
+  emojiSearch.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  $('#emoji-grid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-emoji]');
+    if (b) setEmoji(b.dataset.emoji);
+  });
+  // Esc chiude prima il selettore, poi la finestra.
+  dialog.addEventListener('cancel', (e) => {
+    if (emojiPop.hidden) return;
+    e.preventDefault();
+    closeEmoji();
+  });
 
-  $('emoji-trigger').addEventListener('click', () => {
-    emojiPop.hidden ? openEmojiPop() : closeEmojiPop();
-  });
-  $('emoji-clear').addEventListener('click', () => { setIcon(''); if (!emojiPop.hidden) buildEmojiGrid(emojiSearch.value); });
-  emojiSearch.addEventListener('input', () => buildEmojiGrid(emojiSearch.value));
-  emojiGrid.addEventListener('click', (e) => {
-    const b = e.target.closest('.emoji-item');
-    if (!b) return;
-    setIcon(b.dataset.emoji);
-    closeEmojiPop();
-  });
-  // Chiudi il popover cliccando fuori dal campo emoji
-  document.addEventListener('click', (e) => {
-    if (!emojiPop.hidden && !e.target.closest('.emoji-field')) closeEmojiPop();
-  });
+  $('#btn-add').addEventListener('click', () => openForm(null, 'link'));
+  $('#btn-add-folder').addEventListener('click', () => openForm(null, 'folder'));
+  $('#btn-cats').addEventListener('click', () => { showError(catDialog); renderCats(); catDialog.showModal(); });
+  $('#filter').addEventListener('input', render);
 
-  $('btn-add').addEventListener('click', () => openModal(null, 'link'));
-  $('btn-add-folder').addEventListener('click', () => openModal(null, 'folder'));
-  $('btn-cats').addEventListener('click', openCats);
-  $('cancel').addEventListener('click', closeModal);
-  $('modal-close').addEventListener('click', closeModal);
-  $('cat-close').addEventListener('click', closeCats);
-  $('cat-done').addEventListener('click', closeCats);
-  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-  catModal.addEventListener('click', (e) => { if (e.target === catModal) closeCats(); });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (!emojiPop.hidden) { closeEmojiPop(); return; }
-    if (!catModal.hidden) { closeCats(); return; }
-    closeModal();
-  });
-  $('filter').addEventListener('input', render);
-
-  load();
+  load().then(() => {
+    if (location.hash === '#importa') transfer.open('import');   // arrivo da "Sistema"
+    const s = byId(location.hash.slice(1));   // arrivo da "Host e porte"
+    if (s) openForm(s);
+  }).catch((err) => toast(err.message, 'error'));
 })();

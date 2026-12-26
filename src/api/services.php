@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/../lib/config.php';
+require __DIR__ . '/../lib/store.php';
 
 /*
  * API servizi.
  *   GET  -> elenco per la vista (gli elementi privati solo se admin)
- *   POST -> create / update / delete / reorder  (richiede admin + CSRF)
+ *   POST -> create / update / pin / delete / reorder  (richiede admin + CSRF)
  *
  * Un record è un indirizzo (kind = 'link') oppure una cartella espandibile
  * (kind = 'folder'). Gli indirizzi dentro una cartella hanno parent_id =
@@ -14,74 +14,23 @@ require __DIR__ . '/../lib/config.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 
-/** Costruisce il link cliccabile da ip/porta/url */
-function build_link(array $s): string
-{
-    if (!empty($s['url'])) {
-        $u = trim($s['url']);
-        // aggiunge lo schema se manca
-        if (!preg_match('~^https?://~i', $u)) {
-            $u = 'http://' . $u;
-        }
-        return $u;
-    }
-    if (!empty($s['ip'])) {
-        $scheme = $s['scheme'] ?: 'http';
-        $link = $scheme . '://' . $s['ip'];
-        if (!empty($s['port'])) {
-            $link .= ':' . $s['port'];
-        }
-        return $link;
-    }
-    return '#';
-}
-
 if ($method === 'GET') {
-    $admin = is_admin();
-
-    $rows = db()->query(
-        'SELECT id, kind, parent_id, name, description, ip, port, url, scheme,
-                icon, icon_url, category, location, is_private
-         FROM services
-         ORDER BY sort_order ASC, name ASC'
-    )->fetchAll();
-
-    // Una cartella privata nasconde anche il proprio contenuto.
-    $hiddenFolders = [];
-    foreach ($rows as $r) {
-        if ($r['kind'] === 'folder' && (int)$r['is_private'] === 1) {
-            $hiddenFolders[(int)$r['id']] = true;
-        }
-    }
-
-    $out = [];
-    foreach ($rows as $r) {
-        $r['id']         = (int)$r['id'];
-        $r['kind']       = $r['kind'] === 'folder' ? 'folder' : 'link';
-        $r['parent_id']  = $r['parent_id'] !== null ? (int)$r['parent_id'] : null;
-        $r['port']       = $r['port'] !== null ? (int)$r['port'] : null;
-        $r['is_private'] = (int)$r['is_private'] === 1;
-        $r['link']       = build_link($r);
-
-        // Filtro lato server: chi non è admin non riceve gli elementi privati.
-        $inHiddenFolder = $r['parent_id'] !== null && isset($hiddenFolders[$r['parent_id']]);
-        if (!$admin && ($r['is_private'] || $inHiddenFolder)) {
-            continue;
-        }
-        $out[] = $r;
-    }
+    require_view_api();
+    $admin    = is_admin();
+    $services = visible_services(services_all(), $admin);
 
     json_out([
-        'services'   => $out,
-        'categories' => categories_all(),
+        'services'   => $services,
+        'categories' => categories_for($services, $admin),
         'admin'      => $admin,
+        'checks'     => checks_enabled(),
     ]);
 }
 
 if ($method === 'POST') {
     require_admin_api();
 
-    $body   = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $body   = request_body();
     $action = $body['action'] ?? '';
 
     if ($action === 'delete') {
@@ -95,6 +44,13 @@ if ($method === 'POST') {
         $stmt->execute([$id]);
         $stmt = db()->prepare('DELETE FROM services WHERE id = ?');
         $stmt->execute([$id]);
+        db()->prepare('DELETE FROM service_status WHERE service_id = ?')->execute([$id]);
+        json_out(['ok' => true]);
+    }
+
+    if ($action === 'pin') {
+        $stmt = db()->prepare("UPDATE services SET is_pinned = ? WHERE id = ? AND kind = 'link'");
+        $stmt->execute([flag($body['is_pinned'] ?? 0), (int)($body['id'] ?? 0)]);
         json_out(['ok' => true]);
     }
 
@@ -168,95 +124,39 @@ if ($method === 'POST') {
             $kind = ($body['kind'] ?? 'link') === 'folder' ? 'folder' : 'link';
         }
 
-        $name        = trim((string)($body['name'] ?? ''));
-        $description = trim((string)($body['description'] ?? ''));
-        $ip          = trim((string)($body['ip'] ?? ''));
-        $portRaw     = $body['port'] ?? '';
-        $url         = trim((string)($body['url'] ?? ''));
-        $scheme      = ($body['scheme'] ?? 'http') === 'https' ? 'https' : 'http';
-        $icon        = trim((string)($body['icon'] ?? ''));
-        $iconUrl     = trim((string)($body['icon_url'] ?? ''));
-        $category    = trim((string)($body['category'] ?? ''));
-        $location    = ($body['location'] ?? 'internal') === 'external' ? 'external' : 'internal';
-        $isPrivate   = (!empty($body['is_private']) && (string)$body['is_private'] !== '0') ? 1 : 0;
-        $parentRaw   = $body['parent_id'] ?? '';
-        $parentId    = ($parentRaw === '' || $parentRaw === null) ? null : (int)$parentRaw;
-
-        if ($name === '') {
-            json_out(['error' => 'Il nome è obbligatorio'], 422);
+        try {
+            $data = service_clean($body, $kind);
+        } catch (InvalidService $e) {
+            json_out(['error' => $e->getMessage()], 422);
         }
 
-        $port = ($portRaw === '' || $portRaw === null) ? null : (int)$portRaw;
-        if ($port !== null && ($port < 1 || $port > 65535)) {
-            json_out(['error' => 'Porta non valida'], 422);
-        }
-
-        if ($kind === 'folder') {
-            // Una cartella non ha indirizzo e non sta dentro un'altra cartella.
-            $ip = '';
-            $url = '';
-            $port = null;
-            $parentId = null;
-        } else {
-            // deve avere almeno (ip) oppure (url)
-            if ($ip === '' && $url === '') {
-                json_out(['error' => 'Serve almeno un IP oppure un URL'], 422);
-            }
-            if ($parentId !== null && $parentId > 0) {
-                $stmt = db()->prepare('SELECT id, kind, category, location FROM services WHERE id = ? LIMIT 1');
-                $stmt->execute([$parentId]);
-                $folder = $stmt->fetch();
-                if (!$folder || $folder['kind'] !== 'folder' || (int)$folder['id'] === $id) {
-                    $parentId = null;
-                } else {
-                    // Dentro una cartella, categoria e posizione sono quelle della cartella.
-                    $category = trim((string)($folder['category'] ?? ''));
-                    $location = $folder['location'] === 'external' ? 'external' : 'internal';
-                }
+        // Una cartella non sta dentro un'altra cartella.
+        $parentId = $kind === 'folder' ? 0 : (int)($body['parent_id'] ?? 0);
+        if ($parentId > 0) {
+            $stmt = db()->prepare("SELECT category, location FROM services WHERE id = ? AND kind = 'folder'");
+            $stmt->execute([$parentId]);
+            $folder = $stmt->fetch();
+            if ($folder) {
+                // Dentro una cartella, categoria e posizione sono quelle della cartella.
+                $data['category'] = $folder['category'];
+                $data['location'] = $folder['location'];
             } else {
-                $parentId = null;
+                $parentId = 0;
             }
         }
-
-        $icon     = mb_substr($icon, 0, 4);
-        $iconUrl  = mb_substr($iconUrl, 0, 512);
-        $category = mb_substr($category, 0, 80);
 
         // Una categoria nuova scritta nel form resta salvata per le prossime volte.
-        if ($category !== '') {
-            category_ensure($category);
-        }
+        category_ensure((string)$data['category']);
 
         if (!$isUpdate) {
-            $stmt = db()->prepare(
-                'INSERT INTO services
-                   (kind, parent_id, name, description, ip, port, url, scheme,
-                    icon, icon_url, category, location, is_private)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            );
-            $stmt->execute([
-                $kind, $parentId, $name, $description, $ip ?: null, $port, $url ?: null,
-                $scheme, $icon ?: null, $iconUrl ?: null, $category ?: null, $location, $isPrivate,
-            ]);
-            json_out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+            json_out(['ok' => true, 'id' => service_insert($data, $parentId ?: null)]);
         }
+        service_update($id, $data, $parentId ?: null);
 
-        $stmt = db()->prepare(
-            'UPDATE services
-             SET parent_id=?, name=?, description=?, ip=?, port=?, url=?, scheme=?,
-                 icon=?, icon_url=?, category=?, location=?, is_private=?
-             WHERE id=?'
-        );
-        $stmt->execute([
-            $parentId, $name, $description, $ip ?: null, $port, $url ?: null, $scheme,
-            $icon ?: null, $iconUrl ?: null, $category ?: null, $location, $isPrivate, $id,
-        ]);
-
-        // Se è una cartella, il suo contenuto la segue (categoria/posizione/privacy
-        // restano coerenti con quelle della cartella).
+        // Se è una cartella, il suo contenuto la segue.
         if ($kind === 'folder') {
             $stmt = db()->prepare('UPDATE services SET category=?, location=? WHERE parent_id=?');
-            $stmt->execute([$category ?: null, $location, $id]);
+            $stmt->execute([$data['category'], $data['location'], $id]);
         }
 
         json_out(['ok' => true]);

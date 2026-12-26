@@ -23,8 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $hash = password_hash($p1, PASSWORD_BCRYPT);
             setting_set('admin_password', $hash);
-            $_SESSION['is_admin'] = true;
-            session_regenerate_id(true);
+            admin_login();
             header('Location: admin.php');
             exit;
         }

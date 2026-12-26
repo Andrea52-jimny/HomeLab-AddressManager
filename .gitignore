@@ -1,3 +1,8 @@
 .env
 db_data/
 *.log
+# Backup esportati dall'app o dal database: contengono indirizzi reali
+indirizzi-*.json
+indirizzi-*.html
+*.sql.gz
+/backup*.sql

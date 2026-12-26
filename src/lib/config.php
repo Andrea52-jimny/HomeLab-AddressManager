@@ -7,18 +7,28 @@ declare(strict_types=1);
  */
 
 // Versione asset: incrementa per forzare i browser a ricaricare css/js.
-define('ASSET_VER', '9');
+define('ASSET_VER', '10');
+
+define('APP_VERSION', '1.0.0');
 
 // Versione schema attesa dal codice (vedi ensure_schema()).
-define('SCHEMA_VERSION', 4);
+define('SCHEMA_VERSION', 5);
 
 if (session_status() === PHP_SESSION_NONE) {
+    $https = ($_SERVER['HTTPS'] ?? '') === 'on'
+        || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
     session_set_cookie_params([
         'httponly' => true,
+        'secure'   => $https,
         'samesite' => 'Lax',
     ]);
     session_start();
 }
+
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+// I siti aperti dalla vista non devono sapere da quale indirizzo si arriva.
+header('Referrer-Policy: same-origin');
 
 /** Connessione PDO (singleton) */
 function db(): PDO
@@ -130,6 +140,30 @@ function ensure_schema(): void
 
         setting_set('schema_version', '4');
     }
+
+    // v4 -> v5: indirizzi in evidenza, controllo dello stato e tentativi di accesso.
+    if ($version < 5) {
+        $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS is_pinned TINYINT(1) NOT NULL DEFAULT 0');
+        $pdo->exec('ALTER TABLE services ADD COLUMN IF NOT EXISTS check_status TINYINT(1) NOT NULL DEFAULT 1');
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS service_status (
+                service_id INT PRIMARY KEY,
+                state      VARCHAR(8) NOT NULL,
+                http_code  INT        DEFAULT NULL,
+                ms         INT        DEFAULT NULL,
+                checked_at TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS login_attempts (
+                id   INT AUTO_INCREMENT PRIMARY KEY,
+                addr VARCHAR(45) NOT NULL,
+                at   TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                KEY idx_login_attempts (addr, at)
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
+        setting_set('schema_version', '5');
+    }
 }
 
 /** Legge un valore dalla tabella settings */
@@ -193,10 +227,61 @@ function is_setup_done(): bool
     return setting_get('admin_password') !== null;
 }
 
+/** Impronta della password attuale: cambiandola, le altre sessioni decadono. */
+function password_mark(): string
+{
+    return hash('sha256', (string)setting_get('admin_password'));
+}
+
+/** Apre la sessione admin */
+function admin_login(): void
+{
+    session_regenerate_id(true);
+    $_SESSION['is_admin'] = true;
+    $_SESSION['pw_mark']  = password_mark();
+}
+
 /** True se l'utente corrente è autenticato come admin */
 function is_admin(): bool
 {
-    return !empty($_SESSION['is_admin']);
+    static $ok = null;
+    if (empty($_SESSION['is_admin'])) {
+        return false;
+    }
+    return $ok ??= hash_equals(password_mark(), (string)($_SESSION['pw_mark'] ?? ''));
+}
+
+/** True se anche la vista richiede la password */
+function view_is_private(): bool
+{
+    return setting_get('view_private') === '1';
+}
+
+/** True se il controllo dello stato dei servizi è attivo (lo è di partenza) */
+function checks_enabled(): bool
+{
+    return setting_get('checks_enabled') !== '0';
+}
+
+/** Blocca le API in lettura quando la vista è riservata */
+function require_view_api(): void
+{
+    if (view_is_private() && !is_admin()) {
+        json_out(['error' => 'Non autenticato'], 401);
+    }
+}
+
+/** Le pagine di gestione: senza password impostata o senza accesso si viene rimandati */
+function require_admin_page(): void
+{
+    if (!is_setup_done()) {
+        header('Location: setup.php');
+        exit;
+    }
+    if (!is_admin()) {
+        header('Location: login.php');
+        exit;
+    }
 }
 
 /** Token CSRF per la sessione corrente */
